@@ -9,6 +9,7 @@ never drift apart.
 Run:  python -I scripts/build_forms_manual.py
 """
 
+import re
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -393,33 +394,33 @@ ORGANISATIONS = [
         "District, both departments, both sections",
         "Receives everything. Fills no routine form; signs off review items and joint complaints "
         "that cross a departmental or sub-division scope.",
-        "F17, F18, F19, F20",
+        "F18, F19, F20, F21, F22, F23",
     ),
     (
         "DEO (Male) office",
         "Boys' schools, district-wide",
         "Owns the boys' school register and its annual return, teacher rosters, inspection "
         "findings and report verification for boys' schools.",
-        "F1, F5, F6, F7, F8, F9, F19, F20",
+        "F1, F5, F6, F7, F8, F9, F20, F21",
     ),
     (
         "DEO (Female) office",
         "Girls' schools, district-wide",
         "The same for girls' schools. Sees no boys' school and no health facility.",
-        "F1, F5, F6, F7, F8, F9, F19, F20",
+        "F1, F5, F6, F7, F8, F9, F20, F21",
     ),
     (
         "DHO office (Male section)",
         "Hospitals, health centres, dispensaries",
         "Owns the health facility register, the functional-status return, the closure return and "
         "the sub-division HR returns for general facilities.",
-        "F2, F3, F4, F6, F7, F8, F13, F19, F20",
+        "F2, F3, F4, F6, F7, F8, F13, F20, F21",
     ),
     (
         "DHO office (Female section)",
         "Mother and child centres, labour suits",
         "The same for the women's services, including LHV and Dai posts.",
-        "F2, F3, F4, F6, F7, F8, F13, F19, F20",
+        "F2, F3, F4, F6, F7, F8, F13, F20, F21",
     ),
     (
         "Sub-division health offices (Miranshah, Mirali, Razmak)",
@@ -433,35 +434,35 @@ ORGANISATIONS = [
         "One sub-division, one section",
         "Monitor both departments inside their sub-division: inspection findings, complaint "
         "follow-up and non-reporting institutions.",
-        "F17, F18, F19",
+        "F18, F19, F20",
     ),
     (
         "School head (Headmaster / Headmistress)",
         "Own school",
         "Sends the daily school report, keeps the class and student records, the gate register and "
         "the infrastructure checklist, and raises complaints.",
-        "F8, F9, F10, F15, F16, F17",
+        "F8, F9, F10, F16, F17, F18",
     ),
     (
         "Health facility in-charge",
         "Own facility",
         "Sends the shift report, keeps the patient daybook, the doctor duty record, the daily "
         "collection summary and the gate register, and raises complaints.",
-        "F8, F11, F12, F13, F14, F15, F17",
+        "F8, F11, F12, F13, F14, F15, F16, F18",
     ),
 ]
 
 SCREEN_MAP = [
-    ("Overview", "District register, daily reporting progress, incoming reports", "F10, F11"),
+    ("Overview", "District register, reporting progress, incoming reports, budget", "F10, F11, F22"),
     ("Schools", "School register with level, status, students, teachers, principal", "F1, F5, F10"),
-    ("School record", "Register fields, roster, classes, students, assets, gate log", "F1, F5-F9, F15, F16"),
+    ("School record", "Register fields, roster, classes, students, assets, gate log", "F1, F5-F9, F16, F17"),
     ("Health facilities", "Category, sub-division, union council, posts, services, revenue", "F2, F3, F14"),
-    ("Health facility record", "Register fields, shift roster, daybook, doctors, billing", "F2-F4, F11-F14"),
-    ("Staff", "Directory, posts and vacancies, absence exceptions, unmatched HR rows", "F4, F5"),
+    ("Health facility record", "Register, shift roster, daybook, treatments, doctors, billing", "F2-F4, F11-F16"),
+    ("Staff", "Directory, posts and vacancies, absences, unmatched HR rows", "F4, F5, F23"),
     ("Facilities and map", "Coordinates and the infrastructure checklist", "F1, F8"),
-    ("Reports inbox", "Coded payload, parsed values, checks, lifecycle, accept or reject", "F10, F11, F20"),
-    ("Review queue", "Inspection findings, follow-ups and their closure notes", "F19"),
-    ("Complaints", "Complaint register, progress, reassignment, resolution", "F17, F18"),
+    ("Reports inbox", "Coded payload, parsed values, checks, lifecycle, accept or reject", "F10, F11, F21"),
+    ("Review queue", "Inspection findings, follow-ups and their closure notes", "F20"),
+    ("Complaints", "Complaint register, progress, reassignment, resolution", "F18, F19"),
     ("Field app", "The four-step report the institution actually fills", "F10, F11"),
 ]
 
@@ -520,12 +521,13 @@ def cover():
             "and where that value then appears on screen.",
         ),
         P(
-            "It covers 20 forms across nine offices and institution types: the two school "
+            "It covers 23 forms across nine offices and institution types: the two school "
             "registers, the health facility register and its closure return, the sub-division HR "
             "returns, staff rosters, site records, asset registers, infrastructure checklists, the "
-            "daily school report, the health shift report, patient daybooks, doctor duty records, "
-            "collection summaries, gate registers, class attendance, complaints and their "
-            "resolution, inspection findings, and the officer's verification decision.",
+            "daily school report, the health shift report, patient daybooks, treatment registers, "
+            "doctor duty records, collection summaries, gate registers, class attendance, "
+            "complaints and their resolution, inspection findings, the verification decision, the "
+            "department budgets, and who is allowed to see what.",
         ),
         Spacer(1, 6),
         P("<b>The one rule that matters</b>", "body"),
@@ -674,6 +676,9 @@ def f1():
                 ("Principal name", "the serving head. Blank if the post is vacant."),
                 ("Latitude", "decimal degrees, 7 places, e.g. 32.9557411"),
                 ("Longitude", "decimal degrees, 7 places, e.g. 69.8770601"),
+                ("Coordinates verified on the ground",
+                 "tick yes only if someone stood at the school with a GPS; otherwise leave "
+                 "blank and the map shows the point as unverified"),
                 ("Reporting mobile number", "the number the daily report will be sent from"),
             ]
         ),
@@ -714,16 +719,17 @@ def f2():
                 ("Paramedics filled", "whole number"),
                 ("Support staff sanctioned", "whole number, class IV included"),
                 ("Support staff filled", "whole number"),
+                ("Reporting mobile number", "the number the shift report will be sent from"),
                 ("Remarks", "anything the register should carry, in one or two lines"),
             ]
         ),
         Spacer(1, 6),
         P("Services available at this facility", "h2"),
-        tick_row("OPD", ["Yes", "No"]),
-        tick_row("Emergency", ["Yes", "No"]),
-        tick_row("Labour room", ["Yes", "No"]),
-        tick_row("Laboratory", ["Yes", "No"]),
-        tick_row("EPI", ["Yes", "No"]),
+        checklist(
+            ["OPD", "Emergency", "Labour room", "Laboratory", "EPI"],
+            ["Yes", "No"],
+            ["Remarks"],
+        ),
         Spacer(1, 5),
         P(
             "Mother and child centres (MCH) and labour suits (L/S) belong to the female section "
@@ -799,24 +805,37 @@ def f4():
                 "#",
                 "Name of officer / official",
                 "Designation (from the list below)",
+                "M/F",
+                "Regular / Contract",
+                "On roster since",
                 "Contact number",
-                "Area of jurisdiction",
+                "Shifts M E N",
                 "Vacant?",
             ],
             rows=14,
             widths=[
+                0.04 * CONTENT_W,
+                0.19 * CONTENT_W,
+                0.19 * CONTENT_W,
                 0.05 * CONTENT_W,
-                0.26 * CONTENT_W,
-                0.26 * CONTENT_W,
-                0.17 * CONTENT_W,
-                0.17 * CONTENT_W,
-                0.09 * CONTENT_W,
+                0.11 * CONTENT_W,
+                0.10 * CONTENT_W,
+                0.13 * CONTENT_W,
+                0.11 * CONTENT_W,
+                0.08 * CONTENT_W,
             ],
             note=(
                 "Write one row per person, including vacant posts - put 'Vacant' in the name "
-                "column and tick the last column. Continue on a second sheet if the roster is "
-                "longer."
+                "column and tick the last column. Under Shifts, circle every shift the person "
+                "may be rostered for: M morning, E evening, N night. A facility working office "
+                "hours only needs M. Continue on a second sheet if the roster is longer."
             ),
+        ),
+        Spacer(1, 5),
+        info_table(
+            [["Area of jurisdiction, where it is wider than this facility", ""]],
+            [0.42 * CONTENT_W, 0.58 * CONTENT_W],
+            header=False,
         ),
         Spacer(1, 6),
         P("Designation list - pick the closest, do not invent a spelling", "h2"),
@@ -879,6 +898,7 @@ def f5():
                 "Staff code",
                 "Name",
                 "Designation",
+                "M/F",
                 "BPS",
                 "Regular / Contract",
                 "On roster since",
@@ -886,9 +906,10 @@ def f5():
             rows=14,
             widths=[
                 0.11 * CONTENT_W,
-                0.29 * CONTENT_W,
-                0.22 * CONTENT_W,
-                0.08 * CONTENT_W,
+                0.26 * CONTENT_W,
+                0.20 * CONTENT_W,
+                0.06 * CONTENT_W,
+                0.07 * CONTENT_W,
                 0.16 * CONTENT_W,
                 0.14 * CONTENT_W,
             ],
@@ -1057,6 +1078,12 @@ def f9():
             ],
             note="Enrolment totals on the daily report must agree with the number of rows here.",
         ),
+        Spacer(1, 5),
+        text_block(
+            "Subjects taught to this class - list them once for the whole class, "
+            "e.g. Urdu, English, Mathematics, Islamiyat, General Science",
+            14 * mm,
+        ),
         Spacer(1, 6),
         signature_block(["Prepared by (class teacher)", "Verified by (school head)"]),
     ]
@@ -1202,16 +1229,25 @@ def f11():
                 ["Emergency cases", ""],
                 ["Admissions / discharges / referrals", ""],
                 ["Beds available of beds total", ""],
+                ["ICU beds occupied of ICU beds total", ""],
             ],
             [0.40 * CONTENT_W, 0.60 * CONTENT_W],
             header=False,
         ),
         Spacer(1, 4),
-        *[
-            tick_row(s, ["Up", "Down"])
-            for s in ["Lab", "X-ray", "Ultrasound", "Ambulance", "Oxygen", "Delivery room"]
-        ],
-        tick_row("Equipment (generator or vaccine fridge) in order", ["Yes", "No"]),
+        checklist(
+            [
+                "Lab",
+                "X-ray",
+                "Ultrasound",
+                "Ambulance",
+                "Oxygen",
+                "Delivery room",
+                "Equipment: generator or vaccine fridge",
+            ],
+            ["Up / Yes", "Down / No"],
+            ["If down, what is wrong"],
+        ),
         Spacer(1, 6),
         P("Handover notes", "h2"),
         info_table(
@@ -1335,7 +1371,7 @@ def f13():
 def f14():
     return [
         *form_header(
-            "Form 14",
+            "Form 15",
             "Daily collection summary",
             "Facility accounts clerk",
             "Daily at close of OPD",
@@ -1369,7 +1405,7 @@ def f14():
 def f15():
     return [
         *form_header(
-            "Form 15",
+            "Form 16",
             "Gate attendance register and manual override",
             "Institution gate keeper or clerk",
             "Daily. The override part only when the device fails.",
@@ -1420,7 +1456,7 @@ def f15():
 def f16():
     return [
         *form_header(
-            "Form 16",
+            "Form 17",
             "Class-wise daily attendance",
             "Class teacher, collected by the school head",
             "Daily, kept at the school and reported weekly",
@@ -1443,7 +1479,7 @@ def f16():
                 "Present girls",
                 "Remarks",
             ],
-            rows=16,
+            rows=12,
             widths=[
                 0.10 * CONTENT_W,
                 0.08 * CONTENT_W,
@@ -1460,6 +1496,33 @@ def f16():
             ),
         ),
         Spacer(1, 6),
+        P("Whole-school summary for the week", "h2"),
+        *grid_form(
+            [
+                "Date",
+                "Students enrolled",
+                "Students present",
+                "Staff on roster",
+                "Staff present",
+                "Late arrivals",
+                "Remarks",
+            ],
+            rows=5,
+            widths=[
+                0.11 * CONTENT_W,
+                0.14 * CONTENT_W,
+                0.14 * CONTENT_W,
+                0.13 * CONTENT_W,
+                0.13 * CONTENT_W,
+                0.11 * CONTENT_W,
+                0.24 * CONTENT_W,
+            ],
+            note=(
+                "One line per working day. This is what the school record's attendance history "
+                "shows, so it must agree with the daily reports already sent."
+            ),
+        ),
+        Spacer(1, 6),
         signature_block(["Prepared by (class teacher)", "Verified by (school head)"]),
     ]
 
@@ -1467,7 +1530,7 @@ def f16():
 def f17():
     return [
         *form_header(
-            "Form 17",
+            "Form 18",
             "Complaint registration",
             "Any office or institution in the complaint's scope",
             "On receipt of the complaint",
@@ -1501,7 +1564,7 @@ def f17():
 def f18():
     return [
         *form_header(
-            "Form 18",
+            "Form 19",
             "Complaint action and resolution",
             "The assigned office, at every step",
             "On each action, and on closure",
@@ -1545,7 +1608,7 @@ def f18():
 def f19():
     return [
         *form_header(
-            "Form 19",
+            "Form 20",
             "Inspection finding and follow-up",
             "Inspector, DEO/DHO office or AC office",
             "On every inspection visit and whenever a finding is raised or closed",
@@ -1585,7 +1648,7 @@ def f19():
 def f20():
     return [
         *form_header(
-            "Form 20",
+            "Form 21",
             "Report verification decision",
             "Verifying officer at the DEO or DHO office",
             "On every report held for verification",
@@ -1736,14 +1799,83 @@ def appendix_lists():
     ]
 
 
+# Every record the portal holds, and the form that fills it. Checked against the
+# exported interfaces in src/data/mock.ts: if a record appears there and not here,
+# somebody is being asked to look at data nobody was asked to collect.
+COVERAGE = [
+    ("Facility (school)", "Name, code, level, section, tehsil, village, status, coordinates", "Form 1"),
+    ("Facility (health)", "Name, code, category, sub-division, union council, status", "Forms 2, 3"),
+    ("InfraFlag, equipment", "Water, electricity, toilets, boundary wall, ramp, equipment", "Form 8"),
+    ("InstitutionProfile", "Established, address, hours, area, tenure, rooms, catchment, visits", "Form 6"),
+    ("RegisterAsset", "Asset, quantity, working, checked on, custodian", "Form 7"),
+    ("Staff (school)", "Code, name, designation, sex, BPS, employment, on roster since", "Form 5"),
+    ("Staff (health)", "Name, designation, sex, employment, contact, shift eligibility", "Form 4"),
+    ("PostLine", "Doctors, paramedics and support staff sanctioned and filled", "Form 2"),
+    ("SchoolDay, ClassRow", "Staff marks and class enrolled / present totals", "Form 10"),
+    ("Report, LifecycleStep", "Date, session, channel, roster, sequence, times sent", "Forms 10, 11"),
+    ("Shift, ShiftAssignment", "Roster versus actual, status per person, replacements", "Form 11"),
+    ("Shift services, handover", "Services up or down, faults, stock-outs, interruptions", "Form 11"),
+    ("FacilityPatientStats", "OPD, emergency, admissions, discharges, referrals, beds, ICU", "Form 11"),
+    ("DaybookEntry", "Time, patient, age, sex, CNIC, complaint, diagnosis, medicine", "Form 12"),
+    ("TreatmentLogEntry", "Examination, treatment, lab tests, outcome, fee, waiver, follow-up", "Form 14"),
+    ("DoctorProfile", "Qualification, specialisation, department, years, workload", "Form 13"),
+    ("FacilityBilling", "OPD, lab, bed, surgery and medicine collection, waivers", "Form 15"),
+    ("BiometricLog", "Check in, check out, method, manual override reason", "Form 16"),
+    ("StudentRecord", "Name, father's name, age, sex, class, roll, subjects, attendance", "Form 9"),
+    ("ClassDailyAttendance", "Class-wise enrolled and present, by day", "Form 17"),
+    ("DailyAttendanceRow", "Whole-school weekly totals, staff present, late arrivals", "Form 17"),
+    ("Complaint", "Institutions, title, category, priority, owner, description", "Form 18"),
+    ("Complaint timeline", "Each action, status change, reassignment and the resolution", "Form 19"),
+    ("ReviewItem, ReviewEvent", "Finding, severity, evidence, owner, follow-up, closure", "Form 20"),
+    ("Report verification", "Accept or request correction, reason, officer, time", "Form 21"),
+    ("BudgetLine", "Allocated, spent and committed per category per department", "Form 22"),
+    ("Role scope", "Which officer holds which role, department, sub-division, section", "Form 23"),
+    ("SmsEntry", "Built by the app from the report; never written by hand", "Appendix A"),
+]
+
+
+# Record types the portal derives rather than collects, so they have no form.
+DERIVED_RECORDS = {
+    "LifecycleStep",  # built from the report's own timestamps
+    "ReviewEvent",  # each line of a review item's timeline (Form 20)
+    "DailyBillingRow",  # the week, added up from Form 15
+    "Shift",  # the shift itself; its contents are Form 11
+    "ClassRow",  # one line of Form 10
+    "ShiftAssignment",  # one line of Form 11
+    "InfraFlag",  # one line of Form 8
+}
+
+
+def check_coverage():
+    """Fail the build if a record in src/data/mock.ts has no form in this manual.
+
+    This is the whole point of Appendix D: a screen must never show a value that
+    no form asks anyone to write down. Adding an interface to mock.ts without
+    adding it here stops the manual from building.
+    """
+    source = (ROOT / "src" / "data" / "mock.ts").read_text(encoding="utf8")
+    declared = set(re.findall(r"export interface (\w+) \{", source))
+    mentioned = " ".join(row[0] for row in COVERAGE)
+    covered = {name for name in declared if name in mentioned}
+    missing = sorted(declared - covered - DERIVED_RECORDS)
+    if missing:
+        raise SystemExit(
+            "These records are in src/data/mock.ts but no form collects them: "
+            + ", ".join(missing)
+            + ". Add a form and list it in COVERAGE, or add the record to "
+            "DERIVED_RECORDS with a note saying what produces it."
+        )
+    return len(declared), len(DERIVED_RECORDS)
+
+
 def appendix_index(form_list):
     rows = [["Form", "Name", "Who fills it", "How often"]]
     rows += [[code, name, who, when] for code, name, who, when in form_list]
     return [
         P("Appendix C - Index of forms", "h1"),
         P(
-            "The twenty forms, in the order they appear. Registers first, then the daily "
-            "operational records, then oversight.",
+            "The twenty-three forms, in the order they appear. Registers first, then the daily "
+            "operational records, then oversight, budget and access.",
         ),
         Spacer(1, 3),
         info_table(
@@ -1762,6 +1894,204 @@ def appendix_index(form_list):
     ]
 
 
+def f_treatment():
+    """Printed landscape: the clinical columns do not fit across a portrait page."""
+    w = LAND_CONTENT_W
+    return [
+        *form_header(
+            "Form 14",
+            "Doctor's treatment register",
+            "The attending doctor, countersigned by the facility in-charge",
+            "Every patient the doctor treats",
+            "Health facility record - Treatments tab; Staff record - the doctor's own log",
+            width=w,
+        ),
+        info_table(
+            [
+                ["Facility code and name", ""],
+                ["Doctor's name and staff code", ""],
+                ["Date", ""],
+            ],
+            [0.20 * w, 0.80 * w],
+            header=False,
+        ),
+        Spacer(1, 5),
+        P(
+            "Form 12 is the facility's daybook - who came in. This register is the clinical "
+            "record of what the doctor did, and it carries the fee. The two must agree: the "
+            "daybook rows naming this doctor and the rows here are the same patients.",
+        ),
+        Spacer(1, 5),
+        *grid_form(
+            [
+                "Time",
+                "Patient name",
+                "Age",
+                "Sex",
+                "Complaint",
+                "Examination findings",
+                "Diagnosis",
+                "Treatment given",
+                "Medicine",
+                "Lab tests",
+                "Outcome",
+                "Fee (PKR)",
+                "Waived",
+                "Follow-up",
+            ],
+            rows=15,
+            widths=[
+                0.042 * w,
+                0.100 * w,
+                0.038 * w,
+                0.038 * w,
+                0.090 * w,
+                0.105 * w,
+                0.090 * w,
+                0.095 * w,
+                0.082 * w,
+                0.076 * w,
+                0.070 * w,
+                0.052 * w,
+                0.055 * w,
+                0.067 * w,
+            ],
+            note=(
+                "Outcome: Discharged, Follow-up advised, Admitted, Referred or Under "
+                "observation. Tick Waived where no fee was taken, and write 0 in the fee "
+                "column. Lab tests may be left blank where none were ordered."
+            ),
+        ),
+        Spacer(1, 6),
+        signature_block(
+            ["Attending doctor", "Countersigned by (facility in-charge)"], width=w
+        ),
+    ]
+
+
+def f_budget():
+    return [
+        *form_header(
+            "Form 22",
+            "Budget allocation and utilisation",
+            "District accounts, for each department",
+            "On allocation, then monthly as money is spent or committed",
+            "Overview - budget allocated, spent, committed and utilisation per department",
+        ),
+        info_table(
+            [
+                ["Department", ""],
+                ["Financial year", ""],
+                ["Position as on (DD-MM-YYYY)", ""],
+            ],
+            [0.34 * CONTENT_W, 0.66 * CONTENT_W],
+            header=False,
+        ),
+        Spacer(1, 6),
+        *grid_form(
+            [
+                "Budget category",
+                "Allocated (PKR)",
+                "Spent (PKR)",
+                "Committed (PKR)",
+                "Balance (PKR)",
+            ],
+            rows=10,
+            widths=[
+                0.36 * CONTENT_W,
+                0.16 * CONTENT_W,
+                0.16 * CONTENT_W,
+                0.16 * CONTENT_W,
+                0.16 * CONTENT_W,
+            ],
+            note=(
+                "Education categories: salaries and allowances, maintenance and repairs, "
+                "teaching materials and supplies, furniture and equipment, utilities and "
+                "communications, travel and inspection, IT and digital infrastructure. "
+                "Health categories: salaries and allowances, medicines and consumables, "
+                "medical equipment, maintenance and repairs, utilities, ambulance and fuel, "
+                "IT and digital infrastructure."
+            ),
+        ),
+        Spacer(1, 5),
+        P(
+            "Committed money is contracted but not yet paid. Spent plus committed can never "
+            "exceed allocated; where it would, the excess needs a re-appropriation order "
+            "before this form is submitted. Balance is allocated minus spent minus committed.",
+            "small",
+        ),
+        Spacer(1, 6),
+        signature_block(["Prepared by (accounts)", "Verified by (department head)"]),
+    ]
+
+
+def f_roles():
+    return [
+        *form_header(
+            "Form 23",
+            "Officer, role and scope assignment",
+            "District administration, for every officer given portal access",
+            "On posting, transfer or change of charge",
+            "The role menu: what each officer sees on every page, export and action",
+        ),
+        P(
+            "This form decides what an officer sees. Scope is enforced on every page, every "
+            "export and every action, so an officer given the wrong section or sub-division "
+            "sees the wrong district.",
+        ),
+        Spacer(1, 4),
+        field_rows(
+            [
+                ("Officer's name", "required - as on the posting order"),
+                ("Designation and office", "required"),
+                ("Portal role", "required - one of the seven roles listed below"),
+                ("Department", "Education, Health, or both for a district-wide role"),
+                ("Sub-division", "Miranshah / Mirali / Razmak, or the whole district"),
+                ("Section", "required - Male or Female, or both for a district-wide role"),
+                ("Contact number", "the number for follow-up on review items"),
+                ("Effective from", "required - DD-MM-YYYY"),
+                ("Replaces (name)", "the officer previously holding this charge, if any"),
+            ]
+        ),
+        Spacer(1, 6),
+        P("The roles, and what each one sees", "h2"),
+        info_table(
+            [
+                ["Role", "Sees"],
+                ["Deputy Commissioner", "The whole district, both departments, both sections"],
+                ["District Education Officer (Male)", "Boys' schools, district-wide"],
+                ["District Education Officer (Female)", "Girls' schools, district-wide"],
+                [
+                    "District Health Officer (Male)",
+                    "Hospitals, health centres, dispensaries and basic health units",
+                ],
+                [
+                    "District Health Officer (Female)",
+                    "Mother and child health centres and labour suits",
+                ],
+                [
+                    "Assistant Commissioner (Male), one per sub-division",
+                    "Both departments inside that sub-division, male section only",
+                ],
+                [
+                    "Assistant Commissioner (Female), one per sub-division",
+                    "Both departments inside that sub-division, female section only",
+                ],
+            ],
+            [0.42 * CONTENT_W, 0.58 * CONTENT_W],
+        ),
+        Spacer(1, 5),
+        P(
+            "A complaint or review item covering institutions in more than one officer's scope "
+            "can only be closed by a district-wide officer. That is deliberate: nobody closes a "
+            "case over institutions they cannot see.",
+            "small",
+        ),
+        Spacer(1, 6),
+        signature_block(["Proposed by", "Approved by (Deputy Commissioner)"]),
+    ]
+
+
 FORM_INDEX = [
     ("Form 1", "School register entry", "DEO (Male) / DEO (Female) office", "Once, then on change"),
     ("Form 2", "Health facility register entry", "Sub-division health office, DHO", "Once, then on change"),
@@ -1776,20 +2106,50 @@ FORM_INDEX = [
     ("Form 11", "Health shift report (H1)", "Facility in-charge", "Every shift"),
     ("Form 12", "Patient daybook", "OPD clerk / in-charge", "Every patient"),
     ("Form 13", "Doctor duty and workload record", "Facility in-charge", "Per doctor; workload monthly"),
-    ("Form 14", "Daily collection summary", "Accounts clerk", "Daily"),
-    ("Form 15", "Gate attendance register", "Gate keeper / clerk", "Daily"),
-    ("Form 16", "Class-wise daily attendance", "Class teacher", "Daily, reported weekly"),
-    ("Form 17", "Complaint registration", "Any office in scope", "On receipt"),
-    ("Form 18", "Complaint action and resolution", "Assigned office", "On each action"),
-    ("Form 19", "Inspection finding and follow-up", "Inspector / DEO / DHO / AC", "Per inspection"),
-    ("Form 20", "Report verification decision", "Verifying officer", "Per report held"),
+    ("Form 14", "Doctor's treatment register", "Attending doctor", "Every patient treated"),
+    ("Form 15", "Daily collection summary", "Accounts clerk", "Daily"),
+    ("Form 16", "Gate attendance register", "Gate keeper / clerk", "Daily"),
+    ("Form 17", "Class-wise daily attendance", "Class teacher", "Daily, reported weekly"),
+    ("Form 18", "Complaint registration", "Any office in scope", "On receipt"),
+    ("Form 19", "Complaint action and resolution", "Assigned office", "On each action"),
+    ("Form 20", "Inspection finding and follow-up", "Inspector / DEO / DHO / AC", "Per inspection"),
+    ("Form 21", "Report verification decision", "Verifying officer", "Per report held"),
+    ("Form 22", "Budget allocation and utilisation", "District accounts", "On allocation, then monthly"),
+    ("Form 23", "Officer, role and scope assignment", "District administration", "On posting or transfer"),
 ]
 
 
-LANDSCAPE_FORMS = (f12,)
+LANDSCAPE_FORMS = (f12, f_treatment)
+
+
+def appendix_coverage():
+    return [
+        P("Appendix D - Every record, and the form that fills it", "h1"),
+        P(
+            "The portal holds the record types below and nothing else. Each one is listed "
+            "against the form that collects it, so a reader can check in a minute that no "
+            "screen is showing data nobody was asked to write down. When a record gains a "
+            "field in the code, its form in this manual gains a line at the same time.",
+        ),
+        Spacer(1, 3),
+        info_table(
+            [["Record held by the portal", "What it carries", "Filled by"]]
+            + [[a, b, c] for a, b, c in COVERAGE],
+            [0.26 * CONTENT_W, 0.56 * CONTENT_W, 0.18 * CONTENT_W],
+        ),
+        Spacer(1, 6),
+        P(
+            "Three things in the portal are produced rather than collected, so they have no "
+            "form: the coded SMS payload, which the app builds from the report (Appendix A); "
+            "the weekly and monthly trends, which are added up from the daily records; and the "
+            "sub-division of an institution, which follows from its tehsil.",
+            "small",
+        ),
+    ]
 
 
 def main():
+    records, derived = check_coverage()
     doc = build_doc()
     story = []
     story += cover()
@@ -1812,8 +2172,14 @@ def main():
 
     sections = [
         ("Registers - filled once, then whenever something changes", [f1, f2, f3, f4, f5, f6, f7]),
-        ("Daily and operational records", [f8, f9, f10, f11, f12, f13, f14, f15, f16]),
-        ("Oversight - complaints, findings and verification", [f17, f18, f19, f20]),
+        (
+            "Daily and operational records",
+            [f8, f9, f10, f11, f12, f13, f_treatment, f14, f15, f16],
+        ),
+        (
+            "Oversight, budget and access",
+            [f17, f18, f19, f20, f_budget, f_roles],
+        ),
     ]
     for heading, forms in sections:
         for index, form in enumerate(forms):
@@ -1833,9 +2199,14 @@ def main():
     story += appendix_lists()
     story.append(PageBreak())
     story += appendix_index(FORM_INDEX)
+    story.append(PageBreak())
+    story += appendix_coverage()
 
     doc.build(story)
-    print(f"Wrote {OUT.relative_to(ROOT)}")
+    print(
+        f"Wrote {OUT.relative_to(ROOT)} - {len(FORM_INDEX)} forms, "
+        f"{records} record types checked ({derived} derived, the rest on a form)"
+    )
 
 
 if __name__ == "__main__":

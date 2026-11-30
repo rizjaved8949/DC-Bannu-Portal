@@ -41,11 +41,13 @@ will appear. It is not an official district census. Role settings, reports, atte
 ## Data entry forms
 
 [`docs/NWD_Connect_Data_Entry_Forms.pdf`](docs/NWD_Connect_Data_Entry_Forms.pdf) is the paper
-side of the portal: 20 printable forms covering every record the screens show, with who fills
+side of the portal: 23 printable forms covering every record the screens show, with who fills
 each one, how often, which field accepts which value, and where it appears in the portal. It
-also carries the SMS coded formats, the code lists and the checks the district server runs.
-Regenerate it with `python -I scripts/build_forms_manual.py` after changing a record's fields,
-so the forms and the screens stay in step.
+also carries the SMS coded formats, the code lists, the checks the district server runs, and
+an index of every record type against the form that fills it. Regenerate it with
+`python -I scripts/build_forms_manual.py` after changing a record's fields; the script fails
+if an interface in `src/data/mock.ts` has no form, so the paper and the screens cannot drift
+apart.
 
 ## Client presentation walkthrough
 
