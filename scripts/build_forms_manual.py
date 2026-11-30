@@ -81,6 +81,10 @@ S = {
     "formcode": style("formcode", fontName="Helvetica-Bold", fontSize=9, textColor=ACCENT),
     "centre": style("centre", fontSize=8.5, leading=11, alignment=TA_CENTER),
     "mono": style("mono", fontName="Courier", fontSize=7.4, leading=9.6),
+    "sliptitle": style(
+        "sliptitle", fontName="Helvetica-Bold", fontSize=10.5, leading=13, textColor=INK
+    ),
+    "feeds": style("feeds", fontSize=7.4, leading=9.6, textColor=ACCENT),
     "section": style(
         "section", fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=ACCENT
     ),
@@ -292,6 +296,92 @@ def signature_block(roles, width=None):
     return KeepTogether([t])
 
 
+def slip(spec):
+    """One point-of-service slip: a bordered card with labelled boxes to write in.
+
+    `spec["lines"]` is a list of rows; each row is a list of (label, weight)
+    pairs that share the width of the card.
+    """
+    rows = []
+    styles = []
+    width = CONTENT_W
+    col_widths = None
+    for line in spec["lines"]:
+        total = sum(weight for _, weight in line)
+        widths = [width * weight / total for _, weight in line]
+        if col_widths is None or len(widths) != len(col_widths):
+            col_widths = widths
+        rows.append(line)
+
+    flow = []
+    for line in spec["lines"]:
+        total = sum(weight for _, weight in line)
+        widths = [width * weight / total for _, weight in line]
+        cells = [Paragraph(label, S["cellm"]) for label, _ in line]
+        t = Table([cells, [Paragraph("", S["cell"]) for _ in line]], colWidths=widths,
+                  rowHeights=[11, 15])
+        t.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.4, HAIR),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.3, HAIR),
+                ]
+            )
+        )
+        flow.append(t)
+
+    head = Table(
+        [
+            [
+                Paragraph(f"{spec['code']} &nbsp;&middot;&nbsp; {spec['name']}", S["sliptitle"]),
+                Paragraph(spec["who"], S["cellm"]),
+            ]
+        ],
+        colWidths=[0.58 * width, 0.42 * width],
+    )
+    head.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                ("TOPPADDING", (0, 0), (-1, -1), 1),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                ("LINEBELOW", (0, 0), (-1, 0), 0.7, LINE),
+            ]
+        )
+    )
+
+    body = [head, Spacer(1, 3)] + flow
+    if spec.get("note"):
+        body += [Spacer(1, 2), Paragraph(spec["note"], S["cellm"])]
+    body += [
+        Spacer(1, 2),
+        Paragraph(
+            f"<b>Becomes:</b> {spec['feeds']}",
+            S["feeds"],
+        ),
+    ]
+    card = Table([[body]], colWidths=[width])
+    card.setStyle(
+        TableStyle(
+            [
+                ("BOX", (0, 0), (-1, -1), 0.7, LINE),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("LEFTPADDING", (0, 0), (-1, -1), 7),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+            ]
+        )
+    )
+    return KeepTogether([card, Spacer(1, 7)])
+
+
 def form_header(code, name, who, when, screen, width=None):
     """The identification band at the top of every form."""
     width = width or CONTENT_W
@@ -450,6 +540,337 @@ DAILY_ROUTINE = [
 ]
 
 
+# The paper handed to a person at the counter. Each one is the source of a row in a
+# register, so each says what it becomes. Where a slip carries something the portal
+# does not store, the slip says so rather than pretending the field exists.
+SLIPS = [
+    {
+        "code": "Slip 1",
+        "name": "OPD slip (patient token)",
+        "who": "OPD clerk, at the counter, before the patient is seen",
+        "lines": [
+            [("Facility code and name", 3), ("Date", 1), ("Token no.", 1)],
+            [("Patient's name", 3), ("Age", 1), ("M / F", 1)],
+            [("Father's or husband's name", 3), ("CNIC", 2)],
+            [("Village / union council", 3), ("Contact number", 2)],
+            [("Complaint, in the patient's words", 4), ("Sent to (doctor)", 2)],
+            [("OPD fee charged (PKR)", 2), ("Free treatment? Yes / No", 2), ("Receipt no.", 2)],
+        ],
+        "note": (
+            "Written in duplicate: the patient keeps the top copy and brings it to the "
+            "doctor; the counterfoil stays at the counter and is entered in the daybook."
+        ),
+        "feeds": (
+            "one line of the patient daybook (Form 13), the OPD count on the shift report "
+            "(Form 12), and the OPD fee line of the collection summary (Form 16)"
+        ),
+    },
+    {
+        "code": "Slip 2",
+        "name": "Prescription and medicine issue",
+        "who": "The attending doctor, then the dispenser",
+        "lines": [
+            [("Token no.", 1), ("Patient's name", 3), ("Age", 1), ("M / F", 1)],
+            [("Examination findings", 4), ("Diagnosis", 3)],
+            [("Medicine", 3), ("Strength and dose", 2), ("For how many days", 2)],
+            [("Medicine", 3), ("Strength and dose", 2), ("For how many days", 2)],
+            [("Medicine", 3), ("Strength and dose", 2), ("For how many days", 2)],
+            [("Advice to the patient", 4), ("Follow-up date", 2)],
+            [("Doctor's name and signature", 3), ("Issued by (dispenser)", 2), ("Issued in full? Yes / No", 2)],
+        ],
+        "note": (
+            "Where a medicine is out of stock, write 'not available' against it rather than "
+            "leaving the line blank - that is what a stock-out looks like on the shift report."
+        ),
+        "feeds": (
+            "the medicine and diagnosis columns of the daybook (Form 13), the treatment "
+            "register (Form 15), and any stock-out on the shift report's handover (Form 12)"
+        ),
+    },
+    {
+        "code": "Slip 3",
+        "name": "Fee receipt and free-treatment waiver",
+        "who": "Accounts clerk, against every amount taken or waived",
+        "lines": [
+            [("Facility code and name", 3), ("Date", 1), ("Receipt no.", 1)],
+            [("Patient's name and token no.", 3), ("Charged to (head)", 2)],
+            [("OPD fee", 1), ("Laboratory", 1), ("Bed", 1), ("Surgery", 1), ("Medicine", 1)],
+            [("Total received (PKR), in figures and words", 4), ("Received by", 2)],
+            [("Waived? Yes / No", 2), ("Reason for the waiver", 4)],
+        ],
+        "note": (
+            "A waiver needs a reason and the in-charge's initials. A receipt with neither a "
+            "payment nor a waiver reason cannot be entered."
+        ),
+        "feeds": "the five charge heads and the waiver total of the collection summary (Form 16)",
+    },
+    {
+        "code": "Slip 4",
+        "name": "Laboratory request and result",
+        "who": "Requesting doctor, then the laboratory technician",
+        "lines": [
+            [("Token no. and patient's name", 3), ("Age", 1), ("M / F", 1)],
+            [("Tests requested", 4), ("Urgent? Yes / No", 2)],
+            [("Sample taken at (time)", 2), ("Taken by", 2), ("Charges (PKR)", 2)],
+            [("Result", 5), ("Reported at (time)", 2)],
+            [("Technician's name and signature", 3), ("Seen by the doctor at (time)", 3)],
+        ],
+        "note": (
+            "Where the laboratory is not working, write that on the slip and mark Lab as down "
+            "on the shift report. The portal shows the service as down from that mark."
+        ),
+        "feeds": (
+            "the lab tests column of the treatment register (Form 15), the laboratory charge "
+            "on the collection summary (Form 16), and the Lab service line on the shift "
+            "report (Form 12)"
+        ),
+    },
+    {
+        "code": "Slip 5",
+        "name": "Referral slip",
+        "who": "The attending doctor, when the patient is sent elsewhere",
+        "lines": [
+            [("From facility (code and name)", 3), ("Date", 1), ("Time", 1)],
+            [("Patient's name", 3), ("Age", 1), ("M / F", 1)],
+            [("Diagnosis or provisional diagnosis", 4), ("Treatment already given", 3)],
+            [("Referred to", 3), ("Why this facility cannot treat the patient", 4)],
+            [("Transport used", 2), ("Attendant sent with the patient", 2), ("Condition on leaving", 2)],
+            [("Referring doctor's name and signature", 4), ("Patient or attendant's signature", 3)],
+        ],
+        "note": (
+            "Written in duplicate: one copy travels with the patient, one stays in the "
+            "facility file."
+        ),
+        "feeds": (
+            "the outcome 'Referred' on the daybook (Form 13) and the treatment register "
+            "(Form 15), and the referral count on the shift report (Form 12)"
+        ),
+    },
+    {
+        "code": "Slip 6",
+        "name": "Admission and discharge slip",
+        "who": "Ward in-charge, on admission and again on discharge",
+        "lines": [
+            [("Facility code and name", 3), ("Admission no.", 1), ("Bed no.", 1)],
+            [("Patient's name", 3), ("Age", 1), ("M / F", 1)],
+            [("Admitted on (date and time)", 2), ("Admitted by (doctor)", 2), ("Diagnosis", 3)],
+            [("Discharged on (date and time)", 2), ("Condition on discharge", 2), ("Discharged by", 2)],
+            [("Outcome: discharged / referred / left against advice / died", 5), ("Follow-up date", 2)],
+        ],
+        "feeds": (
+            "the admissions and discharges counts and the beds-occupied figure on the shift "
+            "report (Form 12), and the bed charge on the collection summary (Form 16)"
+        ),
+    },
+    {
+        "code": "Slip 7",
+        "name": "Labour room record",
+        "who": "LHV, Dai or Woman Medical Officer, at every delivery",
+        "lines": [
+            [("Facility code and name", 3), ("Date", 1), ("Time of delivery", 1)],
+            [("Mother's name", 3), ("Age", 1), ("Para / gravida", 1)],
+            [("Village / union council", 3), ("Contact number", 2)],
+            [("Type of delivery", 2), ("Conducted by", 2), ("Attendant present", 2)],
+            [("Live birth / still birth", 2), ("Sex of the child", 1), ("Weight", 1), ("Condition of mother", 2)],
+            [("Referred during or after delivery? To where, and why", 5), ("Charges (PKR)", 2)],
+        ],
+        "note": (
+            "This is kept at every labour suit and at any facility with a working labour "
+            "room. The portal records the delivery as a daybook line and as the labour room "
+            "being in use; the clinical detail stays in the facility register."
+        ),
+        "feeds": (
+            "a daybook line (Form 13), the Delivery room service line on the shift report "
+            "(Form 12), and any referral through Slip 5"
+        ),
+    },
+    {
+        "code": "Slip 8",
+        "name": "Immunisation (EPI) record",
+        "who": "EPI technician, at every session",
+        "lines": [
+            [("Facility code and name", 3), ("Session date", 1), ("Outreach or fixed centre", 2)],
+            [("Child's name", 3), ("Date of birth", 2), ("M / F", 1)],
+            [("Mother's name", 3), ("Village / union council", 3)],
+            [("Vaccines given today", 4), ("Next dose due on", 2)],
+            [("Children vaccinated in this session", 2), ("Children refused or missed", 2), ("Vaccine fridge working? Yes / No", 3)],
+        ],
+        "note": (
+            "The fridge line matters: a vaccine fridge that is not working is the equipment "
+            "failure reported on the shift report and the infrastructure checklist."
+        ),
+        "feeds": (
+            "the EPI service line of the health register (Form 2), the equipment line of the "
+            "shift report (Form 12) and the infrastructure checklist (Form 9)"
+        ),
+    },
+    {
+        "code": "Slip 9",
+        "name": "Ambulance trip log",
+        "who": "Ambulance driver, countersigned by the in-charge",
+        "lines": [
+            [("Facility code and name", 3), ("Date", 1), ("Trip no.", 1)],
+            [("Called at (time)", 1), ("Left at (time)", 1), ("Reached at (time)", 1), ("Returned at (time)", 1)],
+            [("From", 2), ("To", 2), ("Patient's name", 2)],
+            [("Driver", 2), ("Attendant", 2), ("Fuel issued (litres)", 2)],
+            [("Charges taken (PKR) or free", 2), ("Odometer start and end", 2), ("Signature of in-charge", 2)],
+        ],
+        "note": (
+            "Where the ambulance is away, the Ambulance service is marked down on the shift "
+            "report for as long as it is gone."
+        ),
+        "feeds": (
+            "the Ambulance service line of the shift report (Form 12) and, where a charge was "
+            "taken, the collection summary (Form 16)"
+        ),
+    },
+    {
+        "code": "Slip 10",
+        "name": "Student admission form",
+        "who": "School head, at every admission",
+        "lines": [
+            [("EMIS code and school name", 3), ("Date of admission", 1), ("Admission no.", 1)],
+            [("Student's name", 3), ("Date of birth", 2), ("M / F", 1)],
+            [("Father's name", 3), ("CNIC of father or guardian", 2)],
+            [("Village / locality", 3), ("Contact number", 2)],
+            [("Class admitted to", 2), ("Roll no.", 1), ("Previous school, if any", 3)],
+            [("Subjects taken", 4), ("Attendance method: biometric / manual", 3)],
+        ],
+        "feeds": "one student record (Form 10) and the enrolled total of that class (Form 11)",
+    },
+    {
+        "code": "Slip 11",
+        "name": "Student absence or leave note",
+        "who": "Parent or guardian, kept by the class teacher",
+        "lines": [
+            [("Student's name, class and roll no.", 4), ("Date(s) absent", 2)],
+            [("Reason", 4), ("Expected return", 2)],
+            [("Signature of parent or guardian", 3), ("Received by (teacher)", 3)],
+        ],
+        "note": (
+            "A note explains an absence; it does not make the child present. The class totals "
+            "count the children in the room."
+        ),
+        "feeds": "the absent figure on class attendance (Form 18) and the daily report (Form 11)",
+    },
+    {
+        "code": "Slip 12",
+        "name": "School leaving certificate",
+        "who": "School head, when a student leaves",
+        "lines": [
+            [("EMIS code and school name", 3), ("Certificate no.", 1), ("Date", 1)],
+            [("Student's name", 3), ("Father's name", 3)],
+            [("Date of admission", 2), ("Class on leaving", 2), ("Date of leaving", 2)],
+            [("Reason for leaving", 3), ("Dues cleared? Yes / No", 2), ("Conduct", 2)],
+            [("Signature of school head and school stamp", 5)],
+        ],
+        "feeds": (
+            "the removal of that student record (Form 10) and the reduced enrolled total on "
+            "the next daily report (Form 11)"
+        ),
+    },
+    {
+        "code": "Slip 13",
+        "name": "Staff leave application",
+        "who": "Any member of staff, sanctioned by the head of institution",
+        "lines": [
+            [("Institution code and name", 3), ("Staff code", 1), ("Date of application", 1)],
+            [("Name and designation", 3), ("Leave from", 1), ("Leave to", 1)],
+            [("Kind of leave: casual / earned / medical / maternity", 4), ("Days", 1)],
+            [("Reason", 4), ("Address during leave", 3)],
+            [("Arrangement made for the duty", 4), ("Sanctioned / refused by", 3)],
+        ],
+        "note": (
+            "Sanctioned leave is what turns an absence into 'approved leave' on the daily "
+            "report. Without this slip the mark is 'absent', and that is what the officer sees."
+        ),
+        "feeds": (
+            "the 'Approved leave' mark on the daily school report (Form 11) or the 'Leave' "
+            "mark on the shift report (Form 12)"
+        ),
+    },
+    {
+        "code": "Slip 14",
+        "name": "Official duty order",
+        "who": "The office ordering the duty",
+        "lines": [
+            [("Institution code and name", 3), ("Staff code", 1), ("Order no. and date", 2)],
+            [("Name and designation", 3), ("Duty from", 1), ("Duty to", 1)],
+            [("Nature of the duty and where", 4), ("Ordered by (office)", 3)],
+            [("Reported back on", 2), ("Signature of head of institution", 4)],
+        ],
+        "feeds": "the 'Official duty' mark on the daily school report (Form 11)",
+    },
+    {
+        "code": "Slip 15",
+        "name": "Shift change and replacement slip",
+        "who": "Facility in-charge, whenever someone covers another's duty",
+        "lines": [
+            [("Facility code and name", 3), ("Date", 1), ("Shift: M / E / N", 1)],
+            [("Who was rostered (name and staff code)", 3), ("Why absent", 3)],
+            [("Who covered the duty (name and staff code)", 3), ("Called in at (time)", 2)],
+            [("Approved by", 3), ("Signature of person covering", 3)],
+        ],
+        "feeds": (
+            "the 'Replacement', 'Late' or 'On-call' mark against that post on the shift "
+            "report (Form 12)"
+        ),
+    },
+    {
+        "code": "Slip 16",
+        "name": "Inspection visit slip",
+        "who": "The visiting officer, left with the institution",
+        "lines": [
+            [("Institution code and name", 3), ("Date", 1), ("Time in and out", 2)],
+            [("Officer's name, designation and office", 4), ("Contact number", 2)],
+            [("What was checked", 4), ("What was found", 4)],
+            [("Instruction given, and by when", 4), ("Finding number raised (Form 21)", 3)],
+            [("Signature of officer", 3), ("Signature of head of institution", 3)],
+        ],
+        "note": (
+            "The institution keeps its copy. An instruction with no date to comply by cannot "
+            "be followed up, so it must carry one."
+        ),
+        "feeds": "one review item with its evidence and owner (Form 21)",
+    },
+    {
+        "code": "Slip 17",
+        "name": "Complaint acknowledgement",
+        "who": "The office registering the complaint, given to the complainant",
+        "lines": [
+            [("Complaint number", 2), ("Date and time received", 2), ("How it arrived", 2)],
+            [("Complainant's name and contact", 3), ("Institution(s) complained about", 3)],
+            [("What the complaint is, in one line", 5), ("Priority", 2)],
+            [("Assigned to (office)", 3), ("Expected action by (date)", 2), ("Registered by", 2)],
+        ],
+        "note": (
+            "The complainant keeps this slip and quotes the number when asking what happened. "
+            "The number is the same one the portal shows."
+        ),
+        "feeds": "the complaint register (Form 19) and its progress record (Form 20)",
+    },
+    {
+        "code": "Slip 18",
+        "name": "Report acknowledgement",
+        "who": "Written down by the institution when the district confirms receipt",
+        "lines": [
+            [("Institution code and name", 3), ("Report date", 1), ("Sequence no.", 1)],
+            [("Sent at (time)", 1), ("Channel: app / SMS", 1), ("Segments sent", 1), ("Acknowledged at (time)", 1)],
+            [("Acknowledgement text received", 5), ("Received by (name)", 2)],
+            [("If rejected, the reason given", 5), ("Corrected report sent at", 2)],
+        ],
+        "note": (
+            "The acknowledgement is the institution's proof that the report arrived. Keep it "
+            "with the day's cover sheet (Form 8)."
+        ),
+        "feeds": (
+            "nothing by itself - it is the institution's record of what the district already "
+            "holds, and the evidence when a report is said to be missing"
+        ),
+    },
+]
+
+
 ORGANISATIONS = [
     (
         "Deputy Commissioner's office",
@@ -583,7 +1004,8 @@ def cover():
             "and where that value then appears on screen.",
         ),
         P(
-            "It covers 24 forms across nine offices and institution types. Nine of them are "
+            "It covers 24 forms and 18 slips across nine offices and institution types. Nine "
+            "of the forms are "
             "filled every working day - the daily school report, the shift report, the "
             "patient daybook, the treatment register, the collection summary, the gate "
             "register, class attendance and the cover sheet that logs them - and the rest "
@@ -593,7 +1015,10 @@ def cover():
             "daily school report, the health shift report, patient daybooks, treatment registers, "
             "doctor duty records, collection summaries, gate registers, class attendance, "
             "complaints and their resolution, inspection findings, the verification decision, the "
-            "department budgets, and who is allowed to see what.",
+            "department budgets, and who is allowed to see what. The slips are the paper "
+            "behind those forms - the OPD token, the prescription, the fee receipt, the "
+            "lab request, the referral, the admission slip, the leave application and the "
+            "inspection note - each one saying which register row it becomes.",
         ),
         Spacer(1, 6),
         P("<b>The one rule that matters</b>", "body"),
@@ -1769,6 +2194,42 @@ def f20():
     ]
 
 
+def chapter_slips():
+    """The small papers that create the register rows."""
+    out = [
+        P("4. Point-of-service slips", "h1"),
+        P(
+            "A register row does not begin life in a register. It begins as a slip handed to a "
+            "patient at a counter, a prescription carried to a dispenser, a leave application "
+            "sanctioned by a head, an inspection note left behind by an officer. These are "
+            "those papers. Each one says what it becomes, so a clerk filling a register at the "
+            "end of the day knows exactly which slips to work from, and an officer reading a "
+            "figure on screen can ask to see the paper behind it.",
+        ),
+        P(
+            "The slips are deliberately small - most are a third of a page, written in "
+            "duplicate where someone takes a copy away. Print them as pads. Where a slip "
+            "carries something the portal does not store, it says so rather than pretending "
+            "the field exists on screen.",
+        ),
+        Spacer(1, 7),
+    ]
+    section = None
+    groups = [
+        ("Health facilities - the patient's journey", [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+        ("Schools - the student's record", [9, 10, 11]),
+        ("Both - staff, duty and oversight", [12, 13, 14, 15, 16, 17]),
+    ]
+    for heading, indexes in groups:
+        out.append(P(heading.upper(), "section"))
+        out.append(Spacer(1, 4))
+        for i in indexes:
+            out.append(slip(SLIPS[i]))
+        section = heading
+    assert section
+    return out
+
+
 def appendix_sms():
     payload_school = (
         "A1|64025|20261123|M|RV04|R010|A:T104,T109|L:T112|C:1|S:K=18/0,1=22/0,2=19/0,"
@@ -1966,6 +2427,29 @@ def appendix_index(form_list):
         info_table(
             rows,
             [0.10 * CONTENT_W, 0.33 * CONTENT_W, 0.33 * CONTENT_W, 0.24 * CONTENT_W],
+        ),
+        Spacer(1, 8),
+        P("The slips", "h2"),
+        P("The small papers of chapter 4, and the register each one ends up in."),
+        Spacer(1, 3),
+        info_table(
+            [["Slip", "Name", "Who writes it", "It becomes"]]
+            + [
+                [
+                    x["code"],
+                    x["name"],
+                    x["who"].split(",")[0],
+                    ", ".join(
+                        f"Form {n}"
+                        for n in sorted(
+                            {int(m) for m in re.findall(r"Form (\d+)", x["feeds"])}
+                        )
+                    )
+                    or "kept at the institution",
+                ]
+                for x in SLIPS
+            ],
+            [0.09 * CONTENT_W, 0.33 * CONTENT_W, 0.28 * CONTENT_W, 0.30 * CONTENT_W],
         ),
         Spacer(1, 8),
         P("Keeping the forms and the portal in step", "h2"),
@@ -2311,6 +2795,13 @@ def appendix_coverage():
         ),
         Spacer(1, 6),
         P(
+            "Most of these rows are copied from a slip at the end of the day rather than "
+            "written straight into the register. Chapter 4 says which slip feeds which "
+            "register, and every slip carries that line itself.",
+            "small",
+        ),
+        Spacer(1, 3),
+        P(
             "Three things in the portal are produced rather than collected, so they have no "
             "form: the coded SMS payload, which the app builds from the report (Appendix A); "
             "the weekly and monthly trends, which are added up from the daily records; and the "
@@ -2357,6 +2848,9 @@ def main():
                 flowables.pop()
             story += flowables
     story.append(NextPageTemplate("body"))
+    story.append(PageBreak())
+
+    story += chapter_slips()
     story.append(PageBreak())
 
     story += appendix_sms()
