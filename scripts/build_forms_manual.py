@@ -162,8 +162,8 @@ def field_rows(fields):
                 ("BACKGROUND", (2, 1), (2, -1), colors.white),
                 ("LINEBEFORE", (2, 0), (2, -1), 0.7, LINE),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 1), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 1), (-1, -1), 8),
+                ("TOPPADDING", (0, 1), (-1, -1), 6.5),
+                ("BOTTOMPADDING", (0, 1), (-1, -1), 6.5),
                 ("LEFTPADDING", (0, 0), (-1, -1), 4),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 4),
             ]
@@ -241,7 +241,7 @@ def text_block(label, height=22 * mm):
     return t
 
 
-def checklist(items, options, extra_cols):
+def checklist(items, options, extra_cols, compact=False):
     """One row per item: the item, a tick box per option, then columns to fill."""
     headers = ["Item"] + list(options) + list(extra_cols)
     widths = [0.30 * CONTENT_W]
@@ -264,8 +264,8 @@ def checklist(items, options, extra_cols):
                 ("LINEBELOW", (0, 0), (-1, 0), 0.7, LINE),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("ALIGN", (1, 1), (len(options), -1), "CENTER"),
-                ("TOPPADDING", (0, 1), (-1, -1), 7),
-                ("BOTTOMPADDING", (0, 1), (-1, -1), 7),
+                ("TOPPADDING", (0, 1), (-1, -1), 3 if compact else 7),
+                ("BOTTOMPADDING", (0, 1), (-1, -1), 3 if compact else 7),
                 ("LEFTPADDING", (0, 0), (-1, -1), 4),
             ]
         )
@@ -288,7 +288,8 @@ def signature_block(roles, width=None):
             ]
         )
     )
-    return t
+    # Never let the boxes split across a page: half a signature block is useless.
+    return KeepTogether([t])
 
 
 def form_header(code, name, who, when, screen, width=None):
@@ -706,21 +707,21 @@ def f2():
         ),
         field_rows(
             [
-                ("Facility code", "required - 6 digits, e.g. 806017. Write 'Not given' only if the facility has never been coded."),
-                ("Facility name", "required - including the category word, e.g. THQ Hospital Mirali"),
-                ("Category", "required - DHQ / THQ / Type D / CH / RHC / BHU / CHC / MCH / CD / L/S"),
+                ("Facility code", "required - 6 digits, e.g. 806017, or 'Not given'"),
+                ("Facility name", "required - with the category word, e.g. THQ Hospital Mirali"),
+                ("Category", "required - DHQ, THQ, Type D, CH, RHC, BHU, CHC, MCH, CD or L/S"),
                 ("Sub-division", "required - Miranshah / Mirali / Razmak"),
                 ("Tehsil", "required"),
-                ("Union council", "required - as written on the sub-division sheet, e.g. Mirali-7"),
-                ("Functional status", "required - Functional or Non-functional. Non-functional also needs Form 3."),
+                ("Union council", "required - as on the sub-division sheet, e.g. Mirali-7"),
+                ("Functional status", "required - Functional, or Non-functional with Form 3"),
                 ("Doctors sanctioned", "whole number of sanctioned posts"),
                 ("Doctors filled", "whole number currently serving"),
                 ("Paramedics sanctioned", "whole number"),
                 ("Paramedics filled", "whole number"),
                 ("Support staff sanctioned", "whole number, class IV included"),
                 ("Support staff filled", "whole number"),
-                ("Reporting mobile number", "the number the shift report will be sent from"),
-                ("Remarks", "anything the register should carry, in one or two lines"),
+                ("Reporting mobile number", "the number the shift report is sent from"),
+                ("Remarks", "anything else the register should carry"),
             ]
         ),
         Spacer(1, 6),
@@ -729,18 +730,22 @@ def f2():
             ["OPD", "Emergency", "Labour room", "Laboratory", "EPI"],
             ["Yes", "No"],
             ["Remarks"],
+            compact=True,
         ),
-        Spacer(1, 5),
+        Spacer(1, 4),
         P(
-            "Mother and child centres (MCH) and labour suits (L/S) belong to the female section "
-            "and are seen by the female DHO; every other category belongs to the male section. "
-            "The register holds no coordinates for health facilities, which is why they are "
-            "listed beside the map rather than plotted.",
+            "Mother and child centres (MCH) and labour suits (L/S) belong to the female section; "
+            "every other category belongs to the male section. The register holds no coordinates "
+            "for health facilities, so they are listed beside the map rather than plotted.",
             "small",
         ),
-        Spacer(1, 6),
+        Spacer(1, 5),
         signature_block(
-            ["Prepared by (facility in-charge)", "Checked by (sub-division office)", "Verified by (DHO)"]
+            [
+                "Prepared by (facility in-charge)",
+                "Checked by (sub-division office)",
+                "Verified by (DHO)",
+            ]
         ),
     ]
 
@@ -763,7 +768,7 @@ def f3():
                 ("Nature of the security issue", "security closures only, e.g. no-go area, security compromised"),
                 ("Staff status", "Relocated / Posted elsewhere / Salaries closed / Available"),
                 ("Building status", "Intact / Partially damaged / Fully damaged"),
-                ("What is needed to reopen", "the concrete step: post creation, salary release, cost estimate from C&W, security clearance"),
+                ("What is needed to reopen", "the concrete step: post creation, salary release, cost estimate from C&amp;W, security clearance"),
                 ("Remarks", "anything else the DHO should see"),
             ]
         ),
@@ -1884,6 +1889,14 @@ def appendix_index(form_list):
         ),
         Spacer(1, 8),
         P("Keeping the forms and the portal in step", "h2"),
+        P("3. The forms", "h1"),
+        P(
+            "Each form that follows is a page of its own, so it can be printed and filled on its "
+            "own. The band under the title says who fills it, how often, and where its values "
+            "appear in the portal. Two forms print landscape, because their columns do not fit "
+            "across a portrait page.",
+        ),
+        Spacer(1, 4),
         P(
             "This manual is generated by "
             "<font name='Courier' size='7.6'>scripts/build_forms_manual.py</font>. When a record "
@@ -2158,17 +2171,6 @@ def main():
     story += chapter_who()
     story.append(PageBreak())
     story += chapter_rules()
-    story.append(PageBreak())
-
-    story.append(P("3. The forms", "h1"))
-    story.append(
-        P(
-            "Each form is a page of its own so it can be printed and filled on its own. The band "
-            "under the title says who fills it, how often, and where its values appear in the "
-            "portal.",
-        )
-    )
-    story.append(Spacer(1, 6))
 
     sections = [
         ("Registers - filled once, then whenever something changes", [f1, f2, f3, f4, f5, f6, f7]),
@@ -2190,7 +2192,11 @@ def main():
             if index == 0:
                 story.append(P(heading.upper(), "section"))
                 story.append(Spacer(1, 4))
-            story += form()
+            flowables = form()
+            # A spacer left at the end of a full page starts an empty one.
+            while flowables and isinstance(flowables[-1], Spacer):
+                flowables.pop()
+            story += flowables
     story.append(NextPageTemplate("body"))
     story.append(PageBreak())
 
