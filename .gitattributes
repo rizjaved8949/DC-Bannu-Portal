@@ -1,0 +1,20 @@
+# Keep office and document files byte-for-byte. Without this, a Windows checkout
+# with core.autocrlf=true rewrites line endings inside them and the file no longer
+# opens.
+*.pdf binary
+*.xlsx binary
+*.xls binary
+*.pptx binary
+*.ppt binary
+*.docx binary
+*.doc binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary

@@ -38,6 +38,15 @@ daybooks, billing, class splits, teacher names other than the principal — is a
 simulation (mulberry32, seed 2311) built on the real register figures, to show how live data
 will appear. It is not an official district census. Role settings, reports, attendance changes, outbox entries and review decisions are saved in browser storage and survive refreshes. No backend, government database or real SMS provider is contacted. The frontend simulates the SMS gateway and automatic admin updates.
 
+## Data entry forms
+
+[`docs/NWD_Connect_Data_Entry_Forms.pdf`](docs/NWD_Connect_Data_Entry_Forms.pdf) is the paper
+side of the portal: 20 printable forms covering every record the screens show, with who fills
+each one, how often, which field accepts which value, and where it appears in the portal. It
+also carries the SMS coded formats, the code lists and the checks the district server runs.
+Regenerate it with `python -I scripts/build_forms_manual.py` after changing a record's fields,
+so the forms and the screens stay in step.
+
 ## Client presentation walkthrough
 
 The primary screens use normal operational language. The **Workspace controls** button in the top bar contains presentation journeys, the saved outbox, background activity and the environment explanation. Use **Reset presentation** there to restore the starting records before a meeting.
