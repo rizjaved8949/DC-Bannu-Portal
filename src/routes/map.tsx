@@ -69,7 +69,9 @@ function MapPage() {
       rowRefs.current[selected]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected]);
 
-  const unverified = facilities.filter((f) => !f.coordsVerified).length;
+  const plotted = facilities.filter((f) => f.lat != null && f.lng != null).length;
+  // The DEO workbook gives coordinates for most schools; the DHO health register gives none.
+  const unverified = facilities.length - plotted;
 
   const exportCsv = () =>
     downloadCsv(
@@ -100,7 +102,7 @@ function MapPage() {
         <Panel
           className="xl:col-span-3"
           title="Map"
-          aside={`${facilities.length} facilities, ${unverified} with unverified coordinates`}
+          aside={`${facilities.length} institutions · ${plotted} plotted · ${unverified} with no coordinates in their source file`}
           bodyClassName="p-1"
         >
           {mounted ? (
@@ -137,8 +139,10 @@ function MapPage() {
             </span>
           </div>
           <p className="border-t border-line px-3 py-2 text-xs text-ink-muted">
-            Location verification is tracked for each institution. Hollow markers need a field
-            coordinate check.
+            Markers come from the coordinates in the source files. The DEO workbook gives them for
+            most schools; the DHO health register gives none, so health facilities appear in the
+            registry beside the map but are not plotted. Hollow markers need a field coordinate
+            check.
           </p>
         </Panel>
 

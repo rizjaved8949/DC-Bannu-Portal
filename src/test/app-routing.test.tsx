@@ -1,4 +1,4 @@
-import { DEMO_SCHOOLS } from "@/data/mock";
+import { DEMO_SCHOOLS, DEMO_HEALTH } from "@/data/mock";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ describe("App routing", () => {
     "/schools",
     `/schools/${DEMO_SCHOOLS.fieldExample}`,
     "/health",
-    "/health/HF201",
+    `/health/${DEMO_HEALTH.district}`,
     "/staff",
     "/staff/T101",
     "/map",

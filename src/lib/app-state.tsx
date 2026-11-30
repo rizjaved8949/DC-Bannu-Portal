@@ -17,6 +17,7 @@ import {
   reports as baseReports,
   reviewItems as baseReviewItems,
   SIMULATION_POOL,
+  SUB_DIVISIONS,
   smsPayloadFor,
   TODAY,
   TODAY_COMPACT,
@@ -38,6 +39,7 @@ import {
   type Shift,
   type ShiftKey,
   type Staff,
+  type SubDivision,
   type Tehsil,
   type TodayStaffStatus,
   type Complaint,
@@ -54,15 +56,30 @@ import {
   type SubmissionData,
 } from "./workspace-storage";
 
-export type RoleId = "dc" | "deo-m" | "deo-f" | "dho-m" | "dho-f" | "ac-domel-m" | "ac-domel-f";
+export type RoleId =
+  | "dc"
+  | "deo-m"
+  | "deo-f"
+  | "dho-m"
+  | "dho-f"
+  | "ac-miranshah-m"
+  | "ac-miranshah-f"
+  | "ac-mirali-m"
+  | "ac-mirali-f"
+  | "ac-razmak-m"
+  | "ac-razmak-f";
 export const ROLE_IDS = [
   "dc",
   "deo-m",
   "deo-f",
   "dho-m",
   "dho-f",
-  "ac-domel-m",
-  "ac-domel-f",
+  "ac-miranshah-m",
+  "ac-miranshah-f",
+  "ac-mirali-m",
+  "ac-mirali-f",
+  "ac-razmak-m",
+  "ac-razmak-f",
 ] as const satisfies readonly RoleId[];
 export interface RoleMeta {
   id: RoleId;
@@ -71,9 +88,36 @@ export interface RoleMeta {
   scopeLabel: string;
   department?: Department;
   tehsil?: Tehsil;
+  /** Assistant Commissioners see one sub-division: its tehsils and nothing else. */
+  subDivision?: SubDivision;
   /** Male and female officers see only their own section's schools and health facilities. */
   section?: Section;
 }
+/** One Assistant Commissioner pair per sub-division, each limited to its tehsils. */
+const AC_PEOPLE: Record<SubDivision, { male: string; female: string }> = {
+  Miranshah: { male: "Liaqat Ali Wazir", female: "Saima Bibi" },
+  Mirali: { male: "Asfandyar Dawar", female: "Nasreen Jan" },
+  Razmak: { male: "Murad Ali Wazir", female: "Palwasha Gul" },
+};
+const AC_ROLES: RoleMeta[] = SUB_DIVISIONS.flatMap((sd) => [
+  {
+    id: `ac-${sd.toLowerCase()}-m` as RoleId,
+    label: `Assistant Commissioner ${sd} (Male)`,
+    person: AC_PEOPLE[sd].male,
+    scopeLabel: `${sd} sub-division · male section`,
+    subDivision: sd,
+    section: "Male" as Section,
+  },
+  {
+    id: `ac-${sd.toLowerCase()}-f` as RoleId,
+    label: `Assistant Commissioner ${sd} (Female)`,
+    person: AC_PEOPLE[sd].female,
+    scopeLabel: `${sd} sub-division · female section`,
+    subDivision: sd,
+    section: "Female" as Section,
+  },
+]);
+
 export const ROLES: RoleMeta[] = [
   {
     id: "dc",
@@ -101,7 +145,7 @@ export const ROLES: RoleMeta[] = [
     id: "dho-m",
     label: "District Health Officer (Male)",
     person: "Dr. Amjad Ali Wazir",
-    scopeLabel: "General health facilities only",
+    scopeLabel: "Hospitals, health centres and dispensaries",
     department: "Health",
     section: "Male",
   },
@@ -109,26 +153,11 @@ export const ROLES: RoleMeta[] = [
     id: "dho-f",
     label: "District Health Officer (Female)",
     person: "Dr. Samina Gul",
-    scopeLabel: "Women's health facilities only",
+    scopeLabel: "Mother and child centres and labour suits",
     department: "Health",
     section: "Female",
   },
-  {
-    id: "ac-domel-m",
-    label: "Assistant Commissioner Domel (Male)",
-    person: "Liaqat Ali Bangash",
-    scopeLabel: "Domel tehsil · male section",
-    tehsil: "Domel",
-    section: "Male",
-  },
-  {
-    id: "ac-domel-f",
-    label: "Assistant Commissioner Domel (Female)",
-    person: "Saima Bibi",
-    scopeLabel: "Domel tehsil · female section",
-    tehsil: "Domel",
-    section: "Female",
-  },
+  ...AC_ROLES,
 ];
 export const roleById = Object.fromEntries(ROLES.map((r) => [r.id, r])) as Record<RoleId, RoleMeta>;
 export type DateRange = "today" | "yesterday" | "7d" | "month";
@@ -140,12 +169,14 @@ export const DATE_RANGE_LABEL: Record<DateRange, string> = {
 };
 export interface Filters {
   department: "All" | Department;
+  subDivision: "All" | SubDivision;
   tehsil: "All" | Tehsil;
   dateRange: DateRange;
   shift: "All" | "Morning" | "Evening" | "Night";
 }
 const DEFAULT_FILTERS: Filters = {
   department: "All",
+  subDivision: "All",
   tehsil: "All",
   dateRange: "today",
   shift: "All",
@@ -170,7 +201,7 @@ function initialWorkspace(): StoredWorkspace {
   return {
     smsEntries: [],
     complaints: structuredClone(baseComplaints),
-    version: 3,
+    version: 4,
     referenceDate: TODAY,
     roleId: "dc",
     filters: { ...DEFAULT_FILTERS },
@@ -733,7 +764,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       apply({
         ...s,
         roleId: id,
-        filters: { ...s.filters, department: r.department ?? "All", tehsil: r.tehsil ?? "All" },
+        filters: {
+          ...s.filters,
+          department: r.department ?? "All",
+          subDivision: r.subDivision ?? "All",
+          tehsil: r.tehsil ?? "All",
+        },
       });
     },
     [apply],
@@ -748,6 +784,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           ...s.filters,
           [key]: value,
           ...(r.department ? { department: r.department } : {}),
+          ...(r.subDivision ? { subDivision: r.subDivision } : {}),
           ...(r.tehsil ? { tehsil: r.tehsil } : {}),
         },
       });
@@ -759,7 +796,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const r = roleById[s.roleId];
     apply({
       ...s,
-      filters: { ...DEFAULT_FILTERS, department: r.department ?? "All", tehsil: r.tehsil ?? "All" },
+      filters: {
+        ...DEFAULT_FILTERS,
+        department: r.department ?? "All",
+        subDivision: r.subDivision ?? "All",
+        tehsil: r.tehsil ?? "All",
+      },
     });
   }, [apply]);
   const submitReport = useCallback(
@@ -1153,6 +1195,7 @@ export function useApp() {
 export function inRoleScope(role: RoleMeta, f: Facility) {
   return (
     !(role.department && f.department !== role.department) &&
+    !(role.subDivision && f.subDivision !== role.subDivision) &&
     !(role.tehsil && f.tehsil !== role.tehsil) &&
     !(role.section && f.section !== role.section)
   );
@@ -1172,6 +1215,7 @@ export function useScopedFacilities(
             (!kind || f.kind === kind) &&
             (!applyFilters ||
               ((filters.department === "All" || f.department === filters.department) &&
+                (filters.subDivision === "All" || f.subDivision === filters.subDivision) &&
                 (filters.tehsil === "All" || f.tehsil === filters.tehsil))),
         ),
     [role, filters, facilityFor, kind, applyFilters],

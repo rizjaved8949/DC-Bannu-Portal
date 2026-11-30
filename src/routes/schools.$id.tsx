@@ -30,16 +30,16 @@ import { PageHeader } from "@/components/dcms/page-header";
 import { Code, Panel } from "@/components/dcms/section";
 import { Pill, STAFF_STATUS_TONE } from "@/components/dcms/status";
 import {
-  classDailyAttendance,
+  classAttendanceFor,
   facilityById,
   formatDate,
   hhmm,
   isAccepted,
   schoolDays,
   staffByFacility,
-  studentsByFacility,
-  biometricByFacility,
-  weeklyAttendance,
+  studentsFor,
+  biometricFor,
+  weeklyAttendanceFor,
   type Facility,
   type SchoolStaffStatus,
 } from "@/data/mock";
@@ -226,13 +226,13 @@ function SchoolDetailPage() {
             value: "students",
             label: "Students",
             icon: Users,
-            count: (studentsByFacility[f.id] ?? []).length,
+            count: studentsFor(f.id).length,
           },
           {
             value: "staff",
             label: "Staff attendance",
             icon: Fingerprint,
-            count: (biometricByFacility[f.id] ?? []).length,
+            count: biometricFor(f.id).length,
           },
           { value: "record", label: "Institution record", icon: FileText },
         ]}
@@ -288,7 +288,7 @@ function SchoolDetailPage() {
                         </td>
                         <td data-label="Designation">{s.designation}</td>
                         <td data-label="BPS" className="num">
-                          {s.bps}
+                          {s.bps ?? "—"}
                         </td>
                         <td data-label="Today">
                           <Pill tone={STAFF_STATUS_TONE[status] ?? "neutral"}>{status}</Pill>
@@ -445,7 +445,7 @@ function SchoolDetailPage() {
 }
 
 function StudentDirectory({ facilityId }: { facilityId: string }) {
-  const students = studentsByFacility[facilityId] ?? [];
+  const students = studentsFor(facilityId);
   const [expanded, setExpanded] = useState(false);
   const [filterClass, setFilterClass] = useState<string>("all");
   if (students.length === 0) return null;
@@ -558,7 +558,7 @@ function StudentDirectory({ facilityId }: { facilityId: string }) {
 }
 
 function WeeklyAttendanceRegister({ facilityId }: { facilityId: string }) {
-  const rows = weeklyAttendance[facilityId] ?? [];
+  const rows = weeklyAttendanceFor(facilityId);
   if (rows.length === 0) return null;
 
   const avgAttendance =
@@ -672,7 +672,7 @@ function WeeklyAttendanceRegister({ facilityId }: { facilityId: string }) {
 }
 
 function ClassDailyBreakdown({ facilityId }: { facilityId: string }) {
-  const allRows = classDailyAttendance[facilityId] ?? [];
+  const allRows = classAttendanceFor(facilityId);
   const dates = [...new Set(allRows.map((r) => r.date))].sort();
   const [picked, setSelectedDate] = useState<string | null>(null);
   if (allRows.length === 0) return null;
@@ -792,7 +792,7 @@ function ClassDailyBreakdown({ facilityId }: { facilityId: string }) {
 }
 
 function SchoolBiometric({ facilityId }: { facilityId: string }) {
-  const logs = biometricByFacility[facilityId] ?? [];
+  const logs = biometricFor(facilityId);
   if (logs.length === 0) return null;
   const onTime = logs.filter((l) => l.status === "On time").length;
   const late = logs.filter((l) => l.status === "Late").length;

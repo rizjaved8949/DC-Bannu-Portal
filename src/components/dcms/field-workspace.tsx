@@ -191,7 +191,8 @@ export function FieldWorkspace({
               <div>
                 <p className="font-bold text-lg">NWD Connect Field</p>
                 <p className="text-xs text-topbar-muted">
-                  {f.district === "Bannu" ? "District Bannu" : "North Waziristan"}
+                  District {f.district}
+                  {f.subDivision ? ` · ${f.subDivision} sub-division` : ""}
                 </p>
               </div>
             </div>
@@ -432,7 +433,9 @@ export function FieldWorkspace({
                 ? "Saved locally in this browser"
                 : "Storage unavailable · keep this page open"}
             </span>
-            <span className="mt-1 block">District Administration North Waziristan · {f.rosterVersion}</span>
+            <span className="mt-1 block">
+              District Administration North Waziristan · {f.rosterVersion}
+            </span>
           </footer>
         </section>
       </div>
@@ -715,7 +718,8 @@ function FieldInstitution({ facility: f }: { facility: Facility }) {
                   {s.name}
                 </Link>
                 <p className="mt-1 text-xs text-ink-muted">
-                  {s.designation} · {s.code} · BPS {s.bps}
+                  {s.designation} · {s.code}
+                  {s.bps == null ? "" : ` · BPS ${s.bps}`}
                 </p>
               </div>
               <Pill tone={STAFF_STATUS_TONE[staffStatusFor(s)] ?? "neutral"}>
@@ -841,7 +845,7 @@ function FieldHelp({ school }: { school: boolean }) {
     ],
     [
       "Who can see and change information?",
-      "The role menu in the portal controls the presentation scope: district, education, health or Domel tehsil. Every app institution selector and reporting action respects that scope. This simulator does not provide production authentication, shared accounts or a government connection.",
+      "The role menu in the portal controls the presentation scope: the whole district, the education or health department, or one of the three sub-divisions, each split into a male and a female section. Every app institution selector and reporting action respects that scope. This simulator does not provide production authentication, shared accounts or a government connection.",
     ],
     [
       "What data should I avoid entering?",

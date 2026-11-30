@@ -1,13 +1,18 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AppStateProvider, useApp, type ComplaintInput } from "@/lib/app-state";
+import { AppStateProvider, useApp, type ComplaintInput, type RoleId } from "@/lib/app-state";
 import { EMPTY_COMPLAINT_FILTERS, filterComplaints } from "@/lib/complaints";
 import { WORKSPACE_STORAGE_KEY, restoreWorkspace } from "@/lib/workspace-storage";
-import { complaints, facilities, facilityById, DEMO_SCHOOLS } from "@/data/mock";
+import { complaints, facilities, facilityById, DEMO_SCHOOLS, DEMO_HEALTH } from "@/data/mock";
 
 const input: ComplaintInput = {
-  facilityIds: [DEMO_SCHOOLS.complaintA, DEMO_SCHOOLS.complaintB, "HF207", DEMO_SCHOOLS.complaintA],
-  title: "Inspect water supply at Bannu institutions",
+  facilityIds: [
+    DEMO_SCHOOLS.complaintA,
+    DEMO_SCHOOLS.complaintB,
+    DEMO_HEALTH.sms,
+    DEMO_SCHOOLS.complaintA,
+  ],
+  title: "Inspect water supply at the listed institutions",
   description:
     "Inspect the listed institutions, restore drinking water and record confirmation from their heads.",
   category: "Sanitation",
@@ -26,7 +31,7 @@ describe("Institution complaints", () => {
     expect(hook.result.current.complaints.find((c) => c.id === id)?.facilityIds).toEqual([
       DEMO_SCHOOLS.complaintA,
       DEMO_SCHOOLS.complaintB,
-      "HF207",
+      DEMO_HEALTH.sms,
     ]);
     hook.unmount();
     const restored = renderHook(useApp, { wrapper: AppStateProvider });
@@ -85,7 +90,9 @@ describe("Institution complaints", () => {
         facilityIds: [DEMO_SCHOOLS.complaintA, DEMO_SCHOOLS.complaintB],
       }),
     );
-    act(() => result.current.setRole("ac-domel-m"));
+    const example = facilityById[DEMO_SCHOOLS.fieldExample]!;
+    const acRole = `ac-${example.subDivision!.toLowerCase()}-m` as RoleId;
+    act(() => result.current.setRole(acRole));
     expect(() =>
       act(() =>
         result.current.createComplaint({ ...input, facilityIds: [DEMO_SCHOOLS.complaintA] }),
@@ -96,23 +103,30 @@ describe("Institution complaints", () => {
     );
   });
   it("combines area, type, institution, status, priority and search filters against the same target", () => {
+    const smsFacility = facilityById[DEMO_HEALTH.sms]!;
+    const otherArea = facilities.find(
+      (f) => f.kind === "health" && f.tehsil !== smsFacility.tehsil,
+    )!.tehsil;
     const base = {
       ...EMPTY_COMPLAINT_FILTERS,
-      area: "Bannu",
+      area: smsFacility.tehsil,
       kind: "health",
-      facilityId: "HF207",
+      facilityId: DEMO_HEALTH.sms,
       status: "In progress",
       priority: "High",
       category: "Sanitation",
       query: "water",
     };
     expect(filterComplaints(complaints, facilities, base).map((c) => c.id)).toEqual(["CMP-1001"]);
-    expect(filterComplaints(complaints, facilities, { ...base, area: "Domel" })).toEqual([]);
-    const crossArea = { ...complaints[0]!, facilityIds: [DEMO_SCHOOLS.fieldExample, "HF207"] };
+    expect(filterComplaints(complaints, facilities, { ...base, area: otherArea })).toEqual([]);
+    const crossArea = {
+      ...complaints[0]!,
+      facilityIds: [DEMO_SCHOOLS.fieldExample, DEMO_HEALTH.sms],
+    };
     expect(
       filterComplaints([crossArea], facilities, {
         ...EMPTY_COMPLAINT_FILTERS,
-        area: "Domel",
+        area: otherArea,
         kind: "health",
       }),
     ).toEqual([]);
@@ -120,13 +134,13 @@ describe("Institution complaints", () => {
     expect(
       filterComplaints(complaints, schools, {
         ...EMPTY_COMPLAINT_FILTERS,
-        query: facilityById["HF207"]!.name,
+        query: facilityById[DEMO_HEALTH.sms]!.name,
       }),
     ).toEqual([]);
     expect(
       filterComplaints(complaints, facilities, {
         ...EMPTY_COMPLAINT_FILTERS,
-        locality: "Kakki",
+        locality: facilityById[DEMO_HEALTH.tehsil]!.village,
         status: "Open",
       }).map((c) => c.id),
     ).toEqual(["CMP-1002"]);

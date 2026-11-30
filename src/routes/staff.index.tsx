@@ -21,6 +21,7 @@ import {
 import {
   facilityById,
   posts,
+  HEALTH_STAFF_UNMATCHED,
   staffByFacility,
   staffHistory,
   todayStatus,
@@ -29,6 +30,7 @@ import {
   type Staff,
   type TodayStaffStatus,
 } from "@/data/mock";
+import type { HealthStaffRecord } from "@/data/health-types";
 import { downloadCsv } from "@/lib/csv";
 import { useApp, useScopedFacilities } from "@/lib/app-state";
 import { pct } from "@/lib/metrics";
@@ -37,7 +39,9 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/staff/")({
   validateSearch: (s: Record<string, unknown>): { tab?: Tab } =>
-    s["tab"] === "posts" || s["tab"] === "exceptions" ? { tab: s["tab"] } : {},
+    s["tab"] === "posts" || s["tab"] === "exceptions" || s["tab"] === "unmatched"
+      ? { tab: s["tab"] as Tab }
+      : {},
   head: () => ({
     meta: [
       { title: "Staff · NWD Connect" },
@@ -57,7 +61,7 @@ export const Route = createFileRoute("/staff/")({
   component: StaffPage,
 });
 
-type Tab = "directory" | "posts" | "exceptions";
+type Tab = "directory" | "posts" | "exceptions" | "unmatched";
 
 function StaffPage() {
   const search = Route.useSearch();
@@ -87,6 +91,17 @@ function StaffPage() {
   ).length;
   const absent = all.filter((x) => x.today === "Absent").length;
   const leave = all.filter((x) => x.today === "Approved leave" || x.today === "Leave").length;
+  // Staff from the DHO HR returns whose facility name matches no register entry. They
+  // belong to the health department, so only roles that can see health facilities see them.
+  const subDivisionsInScope = new Set(facilities.map((f) => f.subDivision));
+  const unmatchedRows = useMemo(
+    () =>
+      facilities.some((f) => f.kind === "health")
+        ? HEALTH_STAFF_UNMATCHED.filter((row) => subDivisionsInScope.has(row.subDivision))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [facilities],
+  );
   const scopedPosts = posts.filter((p) => facilities.some((f) => f.id === p.facilityId));
   const sanctioned = scopedPosts.reduce((a, p) => a + p.sanctioned, 0);
   const filled = scopedPosts.reduce((a, p) => a + p.filled, 0);
@@ -105,6 +120,15 @@ function StaffPage() {
             { value: "directory", label: "Directory", count: all.length },
             { value: "posts", label: "Posts and vacancies", count: sanctioned - filled },
             { value: "exceptions", label: "Absence and leave exceptions" },
+            ...(unmatchedRows.length
+              ? [
+                  {
+                    value: "unmatched" as Tab,
+                    label: "HR rows without a register match",
+                    count: unmatchedRows.length,
+                  },
+                ]
+              : []),
           ]}
         />
       </PageHeader>
@@ -147,6 +171,7 @@ function StaffPage() {
       {tab === "directory" && <Directory rows={all} />}
       {tab === "posts" && <PostsAndVacancies facilities={facilities} />}
       {tab === "exceptions" && <Exceptions rows={all} />}
+      {tab === "unmatched" && <UnmatchedHrStaff rows={unmatchedRows} />}
     </div>
   );
 }
@@ -180,7 +205,7 @@ function Directory({ rows }: { rows: Row[] }) {
       name: (x) => x.s.name,
       personal: (x) => x.s.personalNoMasked,
       designation: (x) => x.s.designation,
-      bps: (x) => x.s.bps,
+      bps: (x) => x.s.bps ?? -1,
       posting: (x) => x.f.name,
       today: (x) => x.today,
     },
@@ -195,7 +220,7 @@ function Directory({ rows }: { rows: Row[] }) {
         Name: x.s.name,
         "Personal no.": x.s.personalNoMasked,
         Designation: x.s.designation,
-        BPS: x.s.bps,
+        BPS: x.s.bps ?? "",
         Posting: x.f.name,
         "Facility code": x.f.code,
         Tehsil: x.f.tehsil,
@@ -304,7 +329,7 @@ function Directory({ rows }: { rows: Row[] }) {
                         <span className="block text-xs text-ink-muted">{s.employment}</span>
                       </td>
                       <td data-label="BPS" className="num">
-                        {s.bps}
+                        {s.bps ?? "—"}
                       </td>
                       <td data-label="Posting">
                         <Link
@@ -326,6 +351,88 @@ function Directory({ rows }: { rows: Row[] }) {
             )}
           </PaginatedRegister>
         </>
+      )}
+    </Panel>
+  );
+}
+
+/**
+ * Staff the DHO HR returns name at a facility whose spelling matches no row of the
+ * health register. They are kept here, under the name their return gives, so that no
+ * person from the source files is dropped from the portal.
+ */
+function UnmatchedHrStaff({ rows }: { rows: HealthStaffRecord[] }) {
+  const exportCsv = () =>
+    downloadCsv(
+      "nwd-connect-hr-rows-without-register-match-2026-11-23.csv",
+      rows.map((row) => ({
+        Name: row.name,
+        Designation: row.designation ?? "",
+        "Facility as written in the HR return": row.sourceFacilityName,
+        Tehsil: row.tehsil ?? "",
+        "Sub-division": row.subDivision,
+        Contact: row.contact ?? "",
+        "Reports to": row.reportsTo ?? "",
+        "Area of jurisdiction": row.jurisdiction ?? "",
+        "Job description": row.jobDescription ?? "",
+      })),
+    );
+  const facilityNames = Array.from(new Set(rows.map((r) => r.sourceFacilityName)));
+  return (
+    <Panel
+      title="HR rows without a register match"
+      aside={
+        <Button variant="outline" size="sm" onClick={exportCsv}>
+          Export CSV
+        </Button>
+      }
+    >
+      <p className="mb-3 text-sm text-ink-muted">
+        {rows.length} staff at {facilityNames.length} facility names that the sub-division HR
+        returns spell differently from the DHO register, so they could not be attached to a register
+        row. Their details are shown exactly as the returns give them. Matching them is a
+        data-cleaning task for the DHO office, not a gap in the returns.
+      </p>
+      {rows.length === 0 ? (
+        <EmptyState
+          title="Every HR row matched a register facility"
+          hint="Nothing to reconcile in your scope."
+        />
+      ) : (
+        <PaginatedRegister items={rows} label="staff rows" resetKey={String(rows.length)}>
+          {(pageRows) => (
+            <table className="ledger">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Designation</th>
+                  <th>Facility, as written in the HR return</th>
+                  <th>Tehsil</th>
+                  <th>Sub-division</th>
+                  <th>Contact</th>
+                  <th>Reports to</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => (
+                  <tr key={row.serial}>
+                    <td data-label="Name" className="font-semibold">
+                      {row.name}
+                    </td>
+                    <td data-label="Designation">{row.designation ?? "Not stated"}</td>
+                    <td data-label="Facility, as written in the HR return">
+                      {row.sourceFacilityName}
+                    </td>
+                    <td data-label="Tehsil">{row.tehsil ?? "Not stated"}</td>
+                    <td data-label="Sub-division">{row.subDivision}</td>
+                    <td data-label="Contact">{row.contact ?? "Not stated"}</td>
+                    <td data-label="Reports to">{row.reportsTo ?? "Not stated"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </PaginatedRegister>
       )}
     </Panel>
   );

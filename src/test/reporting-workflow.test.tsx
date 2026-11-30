@@ -9,6 +9,7 @@ import {
   shiftsByFacility,
   NOW_MIN,
   DEMO_SCHOOLS,
+  DEMO_HEALTH,
 } from "@/data/mock";
 import { schoolStaffCounts, schoolStudentCounts } from "@/lib/metrics";
 
@@ -132,32 +133,36 @@ describe("Connected reporting workflow", () => {
 
   it("updates health staffing, services, equipment and follow-ups from the same shift report", () => {
     const { result } = renderHook(useApp, { wrapper: AppStateProvider });
-    const shift = structuredClone(shiftsByFacility["HF203"]!.M);
+    const shift = structuredClone(shiftsByFacility[DEMO_HEALTH.tehsil]!.M);
     shift.bedsAvailable = 2;
     shift.opd = 127;
     shift.services.Oxygen = false;
     shift.assignments = shift.assignments.map((a) => ({ ...a, status: "Absent" }));
     act(() => {
       result.current.submitReport({
-        facilityId: "HF203",
+        facilityId: DEMO_HEALTH.tehsil,
         connection: "online",
         shift,
         equipmentOk: false,
       });
     });
-    expect(result.current.shiftFor("HF203", "M")?.opd).toBe(127);
-    expect(result.current.shiftFor("HF203", "M")?.bedsAvailable).toBe(2);
-    expect(result.current.facilityFor("HF203")?.equipment.ok).toBe(false);
+    expect(result.current.shiftFor(DEMO_HEALTH.tehsil, "M")?.opd).toBe(127);
+    expect(result.current.shiftFor(DEMO_HEALTH.tehsil, "M")?.bedsAvailable).toBe(2);
+    expect(result.current.facilityFor(DEMO_HEALTH.tehsil)?.equipment.ok).toBe(false);
     expect(
       result.current.reviewItems.some(
         (r) =>
-          r.facilityId === "HF203" && r.type === "Below minimum staffing" && r.status === "Open",
+          r.facilityId === DEMO_HEALTH.tehsil &&
+          r.type === "Below minimum staffing" &&
+          r.status === "Open",
       ),
     ).toBe(true);
     expect(
       result.current.reviewItems.some(
         (r) =>
-          r.facilityId === "HF203" && r.severity === "Critical" && r.detected.includes("Oxygen"),
+          r.facilityId === DEMO_HEALTH.tehsil &&
+          r.severity === "Critical" &&
+          r.detected.includes("Oxygen"),
       ),
     ).toBe(true);
   });
@@ -167,9 +172,9 @@ describe("Connected reporting workflow", () => {
     let id = "";
     act(() => {
       id = result.current.submitReport({
-        facilityId: "HF203",
+        facilityId: DEMO_HEALTH.tehsil,
         connection: "sms",
-        shift: structuredClone(shiftsByFacility["HF203"]!.N),
+        shift: structuredClone(shiftsByFacility[DEMO_HEALTH.tehsil]!.N),
       }).id;
     });
     expect(id).toContain("20261122");

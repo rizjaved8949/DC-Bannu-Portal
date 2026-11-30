@@ -8,7 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useApp, type Filters } from "@/lib/app-state";
-import { TEHSILS, formatDate, TODAY } from "@/data/mock";
+import { TEHSILS, SUB_DIVISIONS, TEHSILS_OF_SUB_DIVISION, formatDate, TODAY } from "@/data/mock";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -20,7 +20,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /**
- * Sticky filter bar for data pages. Role scope locks department / tehsil.
+ * Sticky filter bar for data pages. Role scope locks department, sub-division and tehsil.
  * `onExportCsv` should download the page's current filtered table.
  */
 export function FilterBar({
@@ -35,8 +35,13 @@ export function FilterBar({
   extra?: React.ReactNode;
 }) {
   const { filters, setFilter, role, resetFilters } = useApp();
+  // Tehsil choices follow the chosen sub-division, and an Assistant Commissioner
+  // only ever sees the tehsils of their own sub-division.
+  const subDivision = role.subDivision ?? filters.subDivision;
+  const tehsilOptions = subDivision === "All" ? TEHSILS : [...TEHSILS_OF_SUB_DIVISION[subDivision]];
   const hasFilters =
     filters.department !== (role.department ?? "All") ||
+    filters.subDivision !== (role.subDivision ?? "All") ||
     filters.tehsil !== (role.tehsil ?? "All") ||
     filters.dateRange !== "today" ||
     filters.shift !== "All";
@@ -62,6 +67,37 @@ export function FilterBar({
             </Select>
           </Field>
         )}
+        <Field label="Sub-division">
+          <Select
+            value={filters.subDivision}
+            onValueChange={(v) => {
+              setFilter("subDivision", v as Filters["subDivision"]);
+              // A tehsil from another sub-division would leave an empty table.
+              if (
+                v !== "All" &&
+                filters.tehsil !== "All" &&
+                !TEHSILS_OF_SUB_DIVISION[v as Exclude<Filters["subDivision"], "All">].includes(
+                  filters.tehsil as never,
+                )
+              ) {
+                setFilter("tehsil", "All");
+              }
+            }}
+            disabled={!!role.subDivision}
+          >
+            <SelectTrigger className="h-8 w-[132px]" aria-label="Sub-division">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="All">All</SelectItem>
+              {SUB_DIVISIONS.map((sd) => (
+                <SelectItem key={sd} value={sd}>
+                  {sd}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <Field label="Tehsil">
           <Select
             value={filters.tehsil}
@@ -73,7 +109,7 @@ export function FilterBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="All">All</SelectItem>
-              {TEHSILS.map((t) => (
+              {tehsilOptions.map((t) => (
                 <SelectItem key={t} value={t}>
                   {t}
                 </SelectItem>

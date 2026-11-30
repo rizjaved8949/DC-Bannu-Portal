@@ -24,7 +24,7 @@ function FlyTo({ facilities, selectedId }: { facilities: Placed[]; selectedId: s
   return null;
 }
 
-/** Frame every plotted facility (Bannu health facilities and North Waziristan schools). */
+/** Frame every plotted facility. */
 function FitAll({ facilities }: { facilities: Placed[] }) {
   const map = useMap();
   const key = facilities.map((f) => f.id).join(",");
@@ -46,15 +46,16 @@ export default function FacilityMap({
   selectedId,
   onSelect,
 }: MapProps) {
-  // Schools missing from the IMU coordinates file cannot be plotted.
+  // Only institutions whose source file gives coordinates can be plotted. The DEO
+  // workbook gives them for most schools; the DHO health register gives none.
   const facilities = all.filter(isPlaced);
   return (
     <MapContainer
-      center={[32.99, 70.6]}
+      center={[32.99, 70.1]}
       zoom={10}
       scrollWheelZoom={false}
       className="h-[520px] w-full rounded-[5px]"
-      aria-label="Map of health facilities in District Bannu and schools in North Waziristan"
+      aria-label="Map of schools in District North Waziristan"
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

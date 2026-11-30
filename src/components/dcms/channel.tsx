@@ -4,7 +4,12 @@ import { cn } from "@/lib/utils";
 
 export function ChannelIcon({ channel, className }: { channel: Channel; className?: string }) {
   const Icon = channel === "sms" ? MessageSquare : Smartphone;
-  return <Icon aria-label={channel === "sms" ? "SMS" : "App"} className={cn("size-4 shrink-0 text-ink-muted", className)} />;
+  return (
+    <Icon
+      aria-label={channel === "sms" ? "SMS" : "App"}
+      className={cn("size-4 shrink-0 text-ink-muted", className)}
+    />
+  );
 }
 
 export function ChannelLabel({ channel }: { channel: Channel }) {

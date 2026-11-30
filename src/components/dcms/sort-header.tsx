@@ -22,11 +22,19 @@ export function SortTh<K extends string>({
   const isActive = id === active;
   const Icon = !isActive ? ArrowUpDown : dir === "asc" ? ArrowUp : ArrowDown;
   return (
-    <th scope="col" className={cn(num && "num")} aria-sort={isActive ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th
+      scope="col"
+      className={cn(num && "num")}
+      aria-sort={isActive ? (dir === "asc" ? "ascending" : "descending") : "none"}
+    >
       <button
         type="button"
         onClick={() => onSort(id)}
-        className={cn("inline-flex items-center gap-1 rounded-sm hover:text-ink", isActive && "text-ink", num && "flex-row-reverse")}
+        className={cn(
+          "inline-flex items-center gap-1 rounded-sm hover:text-ink",
+          isActive && "text-ink",
+          num && "flex-row-reverse",
+        )}
       >
         {children}
         <Icon className={cn("size-3.5", !isActive && "opacity-50")} />

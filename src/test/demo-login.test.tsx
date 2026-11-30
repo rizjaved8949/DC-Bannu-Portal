@@ -27,9 +27,7 @@ describe("Demo entry", () => {
         <RoleProbe />
       </AppStateProvider>,
     );
-    expect(
-      screen.getByText("Sample data · No credentials collected"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Sample data · No credentials collected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /District Health Officer/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/" }));

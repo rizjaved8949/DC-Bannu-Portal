@@ -73,7 +73,10 @@ export function InstitutionRecord({ facility: f }: { facility: Facility }) {
         ["EMIS code", src.emis ?? "Not given"],
         ["Institution type", f.typeLabel],
         ["Department", f.department],
-        ["Administrative area", `${f.tehsil} · North Waziristan district`],
+        [
+          "Administrative area",
+          `${f.tehsil} tehsil · ${f.subDivision ?? "sub-division not stated"} sub-division · ${f.district} district`,
+        ],
         ["Location (village)", src.village ?? "Not stated"],
         ["Principal", src.principal ?? "Not recorded"],
         ["Register status", src.statusText || "Not stated"],
@@ -92,31 +95,85 @@ export function InstitutionRecord({ facility: f }: { facility: Facility }) {
         ],
       ]
     : [];
-  const fields = src
-    ? schoolFields
-    : [
-        ["Register reference", profile.reference],
-        ["Institution type", f.typeLabel],
+  const hs = f.healthSource;
+  const yesNo = (v: boolean | null | undefined) =>
+    v == null ? "Not given" : v ? "Available" : "Not available";
+  const postLine = (filled: number | null, sanctionedPosts: number | null) =>
+    filled == null && sanctionedPosts == null
+      ? "Not given"
+      : `${filled ?? 0} filled of ${sanctionedPosts ?? 0} sanctioned`;
+  // Health facilities show only what the DHO register gives, plus the (demo) reporting setup.
+  const healthFields: string[][] = hs
+    ? [
+        ["Facility code", hs.code ?? "Not given"],
+        ["Category", hs.type ? `${hs.type} — ${f.typeLabel}` : "Not stated"],
         ["Department", f.department],
-        ["Administrative area", `${f.tehsil} tehsil · Bannu district`],
-        ["Site address", profile.address],
-        ["Head / in-charge", f.headName],
-        ["Registered reporting number", f.phoneMasked],
-        ["Established", String(profile.established)],
-        ["Operating hours", profile.hours],
-        ["Land / site area", profile.area],
-        ["Building tenure", profile.ownership],
-        ["Usable rooms", `${profile.usableRooms} of ${profile.rooms}`],
-        [f.kind === "school" ? "Enrolled students" : "Bed capacity", String(enrolled ?? beds ?? 0)],
-        ["Staff on roster", `${staff.length} of ${sanctioned} sanctioned posts`],
-        ["Reporting roster", f.rosterVersion],
         [
-          "Reporting channel",
+          "Administrative area",
+          `${hs.tehsil} tehsil · ${hs.subDivision} sub-division · ${f.district} district`,
+        ],
+        ["Union council", hs.unionCouncil ?? "Not stated"],
+        [
+          "Register status",
+          hs.status === "Functional"
+            ? "Functional"
+            : `Non-functional${hs.closureCause === "Security" ? " (security)" : ""}`,
+        ],
+        ["Reason", hs.reason ?? "None recorded"],
+        ["Remarks", hs.remarks ?? "None recorded"],
+        ["Non-functional since", hs.closedSince ?? "Not applicable"],
+        ["Nature of security issue", hs.securityIssue ?? "Not applicable"],
+        ["Staff status", hs.staffStatus ?? "Not stated"],
+        ["Building status", hs.buildingStatus ?? "Not stated"],
+        ["Doctors", postLine(hs.doctorsFilled, hs.doctorsSanctioned)],
+        ["Paramedics", postLine(hs.paramedicsFilled, hs.paramedicsSanctioned)],
+        ["Support staff", postLine(hs.supportFilled, hs.supportSanctioned)],
+        ["OPD", yesNo(hs.opd)],
+        ["Emergency", yesNo(hs.emergency)],
+        ["Labour room", yesNo(hs.labourRoom)],
+        ["Laboratory", yesNo(hs.laboratory)],
+        ["EPI", yesNo(hs.epi)],
+        ["Named staff on HR return", `${staff.length}`],
+        ["Head / in-charge", f.headName],
+        ["Coordinates", "Not in the DHO register"],
+        ["Registered reporting number (simulated)", f.phoneMasked],
+        ["Reporting roster (simulated)", f.rosterVersion],
+        [
+          "Reporting channel (simulated)",
           f.channel === "sms" ? "Registered SMS and offline reporting" : "App with SMS fallback",
         ],
-        ["Last monitoring visit", formatDate(profile.inspectionDate)],
-        ["Next monitoring visit", formatDate(profile.nextInspection)],
-      ];
+      ]
+    : [];
+  const fields = src
+    ? schoolFields
+    : hs
+      ? healthFields
+      : [
+          ["Register reference", profile.reference],
+          ["Institution type", f.typeLabel],
+          ["Department", f.department],
+          ["Administrative area", `${f.tehsil} tehsil · ${f.district} district`],
+          ["Site address", profile.address],
+          ["Head / in-charge", f.headName],
+          ["Registered reporting number", f.phoneMasked],
+          ["Established", String(profile.established)],
+          ["Operating hours", profile.hours],
+          ["Land / site area", profile.area],
+          ["Building tenure", profile.ownership],
+          ["Usable rooms", `${profile.usableRooms} of ${profile.rooms}`],
+          [
+            f.kind === "school" ? "Enrolled students" : "Bed capacity",
+            String(enrolled ?? beds ?? 0),
+          ],
+          ["Staff on roster", `${staff.length} of ${sanctioned} sanctioned posts`],
+          ["Reporting roster", f.rosterVersion],
+          [
+            "Reporting channel",
+            f.channel === "sms" ? "Registered SMS and offline reporting" : "App with SMS fallback",
+          ],
+          ["Last monitoring visit", formatDate(profile.inspectionDate)],
+          ["Next monitoring visit", formatDate(profile.nextInspection)],
+        ];
   const exportProfile = () =>
     downloadCsv(
       `${profile.reference}.csv`,

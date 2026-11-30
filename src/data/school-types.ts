@@ -8,7 +8,8 @@ export type SourceTehsil =
   | "Shewa"
   | "Razmak"
   | "Ghulam Khan"
-  | "Garyum";
+  | "Garyum"
+  | "Shawal";
 
 export interface SchoolSourceRecord {
   /** "male": DEO(M) basic information sheet; "female": NF & closed female schools list. */

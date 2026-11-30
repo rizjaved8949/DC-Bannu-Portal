@@ -33,34 +33,60 @@ assert.equal(typeof handler.fetch, "function");
 const pending = [];
 const context = { waitUntil: (promise) => pending.push(promise) };
 const assets = new Set();
-const pages = [
-  ["/", "Overview"],
-  ["/schools", "Schools"],
-  ["/schools/SCH101", "GHSS No. 1 Bannu City"],
-  ["/health", "Health facilities"],
-  ["/health/HF201", "DHQ Teaching Hospital Bannu"],
-  ["/staff", "Staff"],
-  ["/staff/ST0145", "Shabana Khan"],
-  ["/staff?tab=posts", "Staff"],
-  ["/staff?tab=exceptions", "Staff"],
-  ["/map", "Facilities &amp; map"],
-  ["/inbox", "Reports inbox"],
-  ["/inbox?report=RPT-SCH102-20261123-012", "Reports inbox"],
-  ["/review", "Review queue"],
-  ["/complaints", "Complaints"],
-  ["/complaints?facility=HF204&complaint=CMP-1002", "Complaints"],
-  ["/review?item=RV-1022", "Review queue"],
-  ["/field-app", "Field app"],
-  ["/field-app?facility=SCH108&view=app", "Field app"],
-  ["/field-app?facility=HF204&view=app", "Field app"],
-];
 
-for (const [path, title] of pages) {
+const fetchHtml = async (path) => {
   const response = await handler.fetch(
     new Request(`https://nwdcms.test${path}`, { headers: { accept: "text/html" } }),
     context,
   );
   const html = await response.text();
+  return { response, html };
+};
+/** First link of a kind on a listing page, so the check follows the real register. */
+const firstLink = (html, pattern, what) => {
+  const match = html.match(pattern);
+  assert.ok(match, `Expected a ${what} link in the rendered page`);
+  return match[1];
+};
+
+// Detail-page ids come from the listing pages, so this check follows whatever the
+// source files hold rather than ids written into this script.
+const schoolsIndex = await fetchHtml("/schools");
+const schoolId = firstLink(schoolsIndex.html, /href="\/schools\/(SCH-[^"#?]+)"/, "school");
+const healthIndex = await fetchHtml("/health");
+const healthId = firstLink(healthIndex.html, /href="\/health\/(HF-[^"#?]+)"/, "health facility");
+const staffIndex = await fetchHtml("/staff");
+const staffId = firstLink(staffIndex.html, /href="\/staff\/(ST\d+)"/, "staff member");
+const inboxIndex = await fetchHtml("/inbox");
+const reportId = firstLink(inboxIndex.html, /(RPT-[A-Za-z0-9-]+)/, "report");
+const reviewIndex = await fetchHtml("/review");
+const reviewId = firstLink(reviewIndex.html, /(RV-\d+)/, "review item");
+
+const pages = [
+  ["/", "Overview"],
+  ["/schools", "Schools"],
+  [`/schools/${schoolId}`, "<h1"],
+  ["/health", "Health facilities"],
+  [`/health/${healthId}`, "<h1"],
+  ["/staff", "Staff"],
+  [`/staff/${staffId}`, "<h1"],
+  ["/staff?tab=posts", "Staff"],
+  ["/staff?tab=exceptions", "Staff"],
+  ["/staff?tab=unmatched", "Staff"],
+  ["/map", "Facilities &amp; map"],
+  ["/inbox", "Reports inbox"],
+  [`/inbox?report=${reportId}`, "Reports inbox"],
+  ["/review", "Review queue"],
+  ["/complaints", "Complaints"],
+  [`/complaints?facility=${healthId}&complaint=CMP-1002`, "Complaints"],
+  [`/review?item=${reviewId}`, "Review queue"],
+  ["/field-app", "Field app"],
+  [`/field-app?facility=${schoolId}&view=app`, "Field app"],
+  [`/field-app?facility=${healthId}&view=app`, "Field app"],
+];
+
+for (const [path, title] of pages) {
+  const { response, html } = await fetchHtml(path);
   assert.equal(response.status, 200, `${path} returned ${response.status}`);
   assert.match(response.headers.get("content-type") ?? "", /text\/html/);
   assert.ok(

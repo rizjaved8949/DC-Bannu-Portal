@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  biometricByFacility,
+  biometricFor,
   hhmm,
   REPORT_STATUS_ORDER,
   STATUS_LABEL,
@@ -56,6 +56,7 @@ type Col =
   | "name"
   | "code"
   | "tehsil"
+  | "subDivision"
   | "level"
   | "register"
   | "enrolled"
@@ -117,6 +118,7 @@ function SchoolsPage() {
     {
       name: (x) => x.f.name,
       code: (x) => x.f.code,
+      subDivision: (x) => x.f.subDivision ?? "",
       tehsil: (x) => x.f.tehsil,
       level: (x) => LEVELS.indexOf(x.f.level!),
       register: (x) => REGISTER.indexOf(x.f.source?.status ?? "Functional"),
@@ -292,7 +294,7 @@ function SchoolsPage() {
         </summary>
         <div className="insights-content">
           {(() => {
-            const bioLogs = rows.flatMap((x) => biometricByFacility[x.f.id] ?? []);
+            const bioLogs = rows.flatMap((x) => biometricFor(x.f.id));
             const bioOnTime = bioLogs.filter((l) => l.status === "On time").length;
             const bioLate = bioLogs.filter(
               (l) => l.status === "Late" || l.status === "Very late",
@@ -463,6 +465,9 @@ function SchoolsPage() {
                       <SortTh id="code" active={key} dir={dir} onSort={toggle}>
                         EMIS
                       </SortTh>
+                      <SortTh id="subDivision" active={key} dir={dir} onSort={toggle}>
+                        Sub-division
+                      </SortTh>
                       <SortTh id="tehsil" active={key} dir={dir} onSort={toggle}>
                         Tehsil
                       </SortTh>
@@ -520,6 +525,7 @@ function SchoolsPage() {
                             <span className="text-xs text-ink-muted">Not given</span>
                           )}
                         </td>
+                        <td data-label="Sub-division">{f.subDivision ?? "—"}</td>
                         <td data-label="Tehsil">
                           {f.tehsil}
                           <span

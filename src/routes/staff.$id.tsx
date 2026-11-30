@@ -16,8 +16,8 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   addDays,
-  biometricLogs,
-  doctorProfiles,
+  biometricForStaff,
+  doctorProfileFor,
   facilityById,
   formatDate,
   hhmm,
@@ -25,7 +25,7 @@ import {
   staffHistory,
   TODAY,
   todayStatus,
-  treatmentLogsByDoctor,
+  treatmentsForDoctor,
   type DayMark,
 } from "@/data/mock";
 import { pct, formatPkr } from "@/lib/metrics";
@@ -102,7 +102,7 @@ function StaffDetailPage() {
         <BackLink to="/staff" label="Staff directory" />
         <PageHeader
           title={s.name}
-          description={`${s.designation}, BPS-${s.bps}, ${s.employment.toLowerCase()}. Posted at ${f.name}, ${f.tehsil}.`}
+          description={`${s.designation}${s.bps == null ? "" : `, BPS-${s.bps}`}, ${s.employment.toLowerCase()}. Posted at ${f.name}, ${f.tehsil} tehsil.`}
         >
           <div className="panel mt-5 flex flex-wrap items-center gap-4 px-5 py-5">
             <span
@@ -361,7 +361,7 @@ function StaffDetailPage() {
 
       {/* ── Biometric record ── */}
       {(() => {
-        const bio = biometricLogs.find((l) => l.staffId === s.id);
+        const bio = biometricForStaff(s.id);
         if (!bio) return null;
         return (
           <Panel title="Today's biometric record" aside={bio.method}>
@@ -401,9 +401,9 @@ function StaffDetailPage() {
 
       {/* ── Doctor profile (if medical officer) ── */}
       {(() => {
-        const doc = doctorProfiles.find((d) => d.staffId === s.id);
+        const doc = doctorProfileFor(s.id);
         if (!doc) return null;
-        const logs = treatmentLogsByDoctor[s.id] ?? [];
+        const logs = treatmentsForDoctor(s.id);
         const totalBilled = logs.reduce((a, l) => a + l.billingPkr, 0);
         const waivedCount = logs.filter((l) => l.waived).length;
         return (

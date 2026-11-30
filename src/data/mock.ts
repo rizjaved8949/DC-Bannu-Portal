@@ -9,11 +9,28 @@
  * (reports, attendance, teacher names other than the principal, class split, checklist)
  * is a seeded simulation built on those real totals, to show how live data will appear.
  *
- * Health facilities are fully simulated (seeded mulberry32, seed 2311).
+ * Health facilities: the register (code, name, category, sub-division, tehsil, union
+ * council, functional status, closure reason, sanctioned and filled posts, service
+ * availability) and the named staff rosters are real DHO North Waziristan data from
+ * src/data/health-source.ts. Shift rosters, patient counts, daybooks and billing are a
+ * seeded simulation built on those real posts and services.
  */
 
 import type { SchoolSourceRecord, SourceTehsil } from "./school-types";
 import { SCHOOL_SOURCE } from "./schools-source";
+import {
+  FEMALE_SECTION_CATEGORIES,
+  HEALTH_CATEGORY_LABEL,
+  SUB_DIVISIONS,
+  SUB_DIVISION_OF_TEHSIL,
+  TEHSILS_OF_SUB_DIVISION,
+  type HealthCategory,
+  type HealthSourceRecord,
+  type HealthStaffRecord,
+  type NwTehsil,
+  type SubDivision,
+} from "./health-types";
+import { HEALTH_SOURCE, HEALTH_STAFF_SOURCE } from "./health-source";
 
 // ---------- RNG ----------
 export function mulberry32(seed: number) {
@@ -99,24 +116,35 @@ export function ageLabel(date: string): string {
 }
 
 // ---------- Domain types ----------
-/** Health facilities are Bannu's (simulated). Schools are North Waziristan's (real register). */
-export const BANNU_TEHSILS = ["Bannu", "Domel", "Kakki", "Miryan", "Baka Khel", "Wazir"] as const;
+/** Every institution in this portal is in District North Waziristan. */
+export const DISTRICT = "North Waziristan";
+/**
+ * The district's tehsils, grouped by the three sub-divisions the DHO's returns use.
+ * Both departments share this hierarchy: sub-division, then tehsil, then union
+ * council (health) or village (schools).
+ */
 export const NW_TEHSILS = [
-  "Mirali",
   "Miranshah",
+  "Ghulam Khan",
   "Datta Khel",
-  "Dossali",
+  "Shawal",
+  "Mirali",
   "Spinwam",
   "Shewa",
   "Razmak",
-  "Ghulam Khan",
+  "Dossali",
   "Garyum",
-] as const satisfies readonly SourceTehsil[];
-/** Female schools whose location column does not name a single tehsil. */
+] as const satisfies readonly SourceTehsil[] & readonly NwTehsil[];
+/** Kept for records whose tehsil a source file does not state. */
 export const TEHSIL_NOT_STATED = "Tehsil not stated";
-export const TEHSILS = [...BANNU_TEHSILS, ...NW_TEHSILS, TEHSIL_NOT_STATED] as const;
+export const TEHSILS = [...NW_TEHSILS, TEHSIL_NOT_STATED] as const;
 export type Tehsil = (typeof TEHSILS)[number];
-type BannuTehsil = (typeof BANNU_TEHSILS)[number];
+export { SUB_DIVISIONS, SUB_DIVISION_OF_TEHSIL, TEHSILS_OF_SUB_DIVISION };
+export type { SubDivision, HealthCategory, NwTehsil };
+/** The sub-division a tehsil belongs to; null only where no tehsil is stated. */
+export function subDivisionOf(tehsil: Tehsil): SubDivision | null {
+  return tehsil === TEHSIL_NOT_STATED ? null : SUB_DIVISION_OF_TEHSIL[tehsil];
+}
 
 export type ReportStatus =
   "draft" | "sent" | "received" | "pending" | "verified" | "rejected" | "none";
@@ -135,7 +163,31 @@ export type Channel = "app" | "sms";
 export type Department = "Education" | "Health";
 export type SchoolLevel = "Primary" | "Middle" | "High" | "Higher Secondary";
 export type Gender = "Boys" | "Girls";
-export type HealthType = "DHQ" | "WCH" | "RHC" | "BHU";
+/** Health facility category as the DHO register writes it. */
+export type HealthType = HealthCategory;
+/**
+ * How big a facility is, for the parts of the day that scale with it (shift
+ * pattern, beds, patient numbers, billing). Derived from the category.
+ */
+export type HealthTier = "district" | "tehsil" | "centre" | "unit" | "post";
+export const HEALTH_TIER: Record<HealthCategory, HealthTier> = {
+  DHQ: "district",
+  THQ: "tehsil",
+  "Type D": "tehsil",
+  CH: "centre",
+  RHC: "centre",
+  BHU: "unit",
+  CHC: "unit",
+  MCH: "post",
+  CD: "post",
+  "L/S": "post",
+};
+/** A facility with no category stated is treated as the smallest tier. */
+export const tierOf = (f: Facility): HealthTier =>
+  f.healthType ? HEALTH_TIER[f.healthType] : "post";
+/** Facilities that run round the clock; the rest report a morning shift only. */
+export const isRoundTheClock = (f: Facility) =>
+  ["district", "tehsil", "centre"].includes(tierOf(f));
 /** Male and female sections are run by separate officers and see only their own institutions. */
 export type Section = "Male" | "Female";
 export const SECTIONS: Section[] = ["Male", "Female"];
@@ -156,31 +208,39 @@ export interface InfraFlag {
 }
 
 export interface Facility {
-  id: string; // schools: SCH-<EMIS>; health: HF201
-  code: string; // schools: EMIS code; health: HF201
+  id: string; // schools: SCH-<EMIS>; health: HF-<register code>
+  code: string; // schools: EMIS code; health: the DHO register's facility code
   name: string;
   kind: "school" | "health";
   department: Department;
   /** Boys' schools and general facilities are Male; girls' schools and women's facilities are Female. */
   section: Section;
-  district: "Bannu" | "North Waziristan";
+  district: typeof DISTRICT;
+  /** null only where a source file states no tehsil. */
+  subDivision: SubDivision | null;
   tehsil: Tehsil;
+  /** Schools: location (village). Health: union council. */
   village: string;
+  /** Union council, for health facilities whose register row gives one. */
+  unionCouncil: string | null;
   /** null when the coordinates file has no entry for this school. */
   lat: number | null;
   lng: number | null;
   coordsVerified: boolean;
   /** False for schools the source files list as non-functional or closed. They send no reports. */
   operational: boolean;
-  /** The school's row from the North Waziristan source files. */
+  /** The school's row from the DEO(M) source workbook. */
   source?: SchoolSourceRecord;
+  /** The facility's row from the DHO health register. */
+  healthSource?: HealthSourceRecord;
   channel: Channel;
   rosterVersion: string; // current roster on the district server
   infra: Record<InfraKey, InfraFlag>;
   equipment: InfraFlag & { label: string };
   level?: SchoolLevel;
   gender?: Gender;
-  healthType?: HealthType;
+  /** null for the three facilities the register gives no category for. */
+  healthType?: HealthType | null;
   typeLabel: string;
   headName: string;
   phoneMasked: string;
@@ -208,6 +268,8 @@ export type HealthDesignation =
   | "Lab Technician"
   | "Ward Orderly";
 export type Designation = SchoolDesignation | HealthDesignation;
+/** Grouping used wherever code needs a kind of post rather than an exact title. */
+export type StaffGroup = "head" | "teacher" | "doctor" | "paramedic" | "support";
 
 export type ShiftKey = "M" | "E" | "N";
 export const SHIFT_NAMES: Record<ShiftKey, "Morning" | "Evening" | "Night"> = {
@@ -223,8 +285,12 @@ export interface Staff {
   initials: string;
   gender: "M" | "F";
   personalNoMasked: string;
-  designation: Designation;
-  bps: number;
+  /** Verbatim from the HR return for health staff; a school designation otherwise. */
+  designation: string;
+  /** Which part of the roster this post belongs to. */
+  group: StaffGroup;
+  /** null where the source files do not state a pay scale. */
+  bps: number | null;
   facilityId: string;
   employment: "Regular" | "Contract";
   shiftEligibility: ShiftKey[] | ["Day"];
@@ -262,14 +328,15 @@ export type Service = (typeof SERVICES)[number];
 
 export interface ShiftAssignment {
   staffId: string;
-  role: HealthDesignation;
+  /** Roster group this person is covering ("Doctor", "Paramedic", "Support staff"). */
+  role: string;
   status: ShiftStaffStatus;
   replacesStaffId?: string;
   note?: string;
 }
 
 export interface Shift {
-  id: string; // SH-HF203-20261123-M
+  id: string; // SH-806017-20261123-M
   facilityId: string;
   key: ShiftKey;
   date: string; // start date
@@ -277,7 +344,8 @@ export interface Shift {
   endMin: number;
   rangeLabel: string; // "22 Nov 20:00 to 23 Nov 08:00"
   phase: "completed" | "in progress" | "upcoming";
-  required: Partial<Record<HealthDesignation, number>>;
+  /** Minimum people needed per roster group on this shift. */
+  required: Record<string, number>;
   assignments: ShiftAssignment[];
   opd: number | null;
   bedsAvailable: number;
@@ -434,23 +502,6 @@ const SURNAMES = [
   "Yousafzai",
 ] as const;
 
-const VILLAGES_BY_TEHSIL: Record<BannuTehsil, string[]> = {
-  Bannu: ["Bannu City", "Township", "Mandan", "Hawaid"],
-  Domel: ["Domel", "Sokari"],
-  Kakki: ["Kakki", "Mamash Khel"],
-  Miryan: ["Miryan", "Bazar Ahmad Khan"],
-  "Baka Khel": ["Baka Khel", "Jani Khel"],
-  Wazir: ["Ghoriwala", "Jani Khel"],
-};
-const TEHSIL_CENTRE: Record<BannuTehsil, [number, number]> = {
-  Bannu: [32.99, 70.6],
-  Domel: [33.09, 70.46],
-  Kakki: [32.87, 70.56],
-  Miryan: [33.06, 70.74],
-  "Baka Khel": [32.92, 70.41],
-  Wazir: [32.86, 70.79],
-};
-
 function personName(gender: "M" | "F"): string {
   if (gender === "F") return `${pick(FEMALE_FIRST)} ${pick(SURNAMES)}`;
   return chance(0.5)
@@ -468,17 +519,6 @@ function demoName(gender: "M" | "F", r: () => number): string {
 function initialsOf(name: string) {
   const parts = name.split(" ");
   return ((parts[0]?.[0] ?? "") + (parts[parts.length - 1]?.[0] ?? "")).toUpperCase();
-}
-
-function clampCoord(v: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, v));
-}
-function coordsFor(t: BannuTehsil): [number, number] {
-  const [la, ln] = TEHSIL_CENTRE[t];
-  return [
-    +clampCoord(la + (rng() - 0.5) * 0.07, 32.8, 33.15).toFixed(4),
-    +clampCoord(ln + (rng() - 0.5) * 0.08, 70.35, 70.85).toFixed(4),
-  ];
 }
 
 function infraFlags(problemRate: number): Record<InfraKey, InfraFlag> {
@@ -518,9 +558,11 @@ const schools: Facility[] = SCHOOL_SOURCE.map((src) => {
     kind: "school",
     department: "Education",
     section: src.gender === "Girls" ? "Female" : "Male",
-    district: "North Waziristan",
+    district: DISTRICT,
+    subDivision: src.tehsil ? SUB_DIVISION_OF_TEHSIL[src.tehsil] : null,
     tehsil: src.tehsil ?? TEHSIL_NOT_STATED,
     village: src.village ?? "Location not stated",
+    unionCouncil: null,
     lat: src.lat,
     lng: src.lng,
     coordsVerified: src.lat != null,
@@ -571,122 +613,99 @@ export const DEMO_SCHOOLS = {
   ver.rosterVersion = "RV04";
 }
 
-const HEALTH_PLAN: {
-  name: string;
-  type: HealthType;
-  tehsil: BannuTehsil;
-  village: string;
-  /** Women's facilities belong to the female section. Default: Male. */
-  section?: Section;
-  /** Overrides the type label, e.g. for mother and child health centres sized like a BHU. */
-  label?: string;
-}[] = [
-  { name: "DHQ Teaching Hospital Bannu", type: "DHQ", tehsil: "Bannu", village: "Bannu City" },
-  {
-    name: "Women & Children Hospital Bannu",
-    type: "WCH",
-    tehsil: "Bannu",
-    village: "Township",
-    section: "Female",
-  },
-  { name: "RHC Domel", type: "RHC", tehsil: "Domel", village: "Domel" },
-  { name: "RHC Kakki", type: "RHC", tehsil: "Kakki", village: "Kakki" },
-  { name: "RHC Miryan", type: "RHC", tehsil: "Miryan", village: "Miryan" },
-  { name: "RHC Baka Khel", type: "RHC", tehsil: "Baka Khel", village: "Baka Khel" },
-  { name: "BHU Mandan", type: "BHU", tehsil: "Bannu", village: "Mandan" },
-  { name: "BHU Hawaid", type: "BHU", tehsil: "Bannu", village: "Hawaid" },
-  { name: "BHU Sokari", type: "BHU", tehsil: "Domel", village: "Sokari" },
-  { name: "BHU Mamash Khel", type: "BHU", tehsil: "Kakki", village: "Mamash Khel" },
-  { name: "BHU Bazar Ahmad Khan", type: "BHU", tehsil: "Miryan", village: "Bazar Ahmad Khan" },
-  { name: "BHU Jani Khel", type: "BHU", tehsil: "Baka Khel", village: "Jani Khel" },
-  { name: "BHU Ghoriwala", type: "BHU", tehsil: "Wazir", village: "Ghoriwala" },
-  { name: "BHU Township", type: "BHU", tehsil: "Bannu", village: "Township" },
-  // Female section (simulated): women's wing and mother and child health centres.
-  {
-    name: "Women's Wing, DHQ Teaching Hospital Bannu",
-    type: "RHC",
-    tehsil: "Bannu",
-    village: "Bannu City",
-    section: "Female",
-    label: "Hospital women's wing",
-  },
-  {
-    name: "MCH Centre Domel",
-    type: "BHU",
-    tehsil: "Domel",
-    village: "Domel",
-    section: "Female",
-    label: "Mother and child health centre",
-  },
-  {
-    name: "MCH Centre Kakki",
-    type: "BHU",
-    tehsil: "Kakki",
-    village: "Kakki",
-    section: "Female",
-    label: "Mother and child health centre",
-  },
-  {
-    name: "MCH Centre Miryan",
-    type: "BHU",
-    tehsil: "Miryan",
-    village: "Miryan",
-    section: "Female",
-    label: "Mother and child health centre",
-  },
-  {
-    name: "MCH Centre Baka Khel",
-    type: "BHU",
-    tehsil: "Baka Khel",
-    village: "Baka Khel",
-    section: "Female",
-    label: "Mother and child health centre",
-  },
-];
-const HEALTH_TYPE_LABEL: Record<HealthType, string> = {
-  DHQ: "District headquarters hospital",
-  WCH: "Women and children hospital",
-  RHC: "Rural health centre",
-  BHU: "Basic health unit",
-};
+const HEALTH_SECTION = (type: HealthCategory | null): Section =>
+  type && FEMALE_SECTION_CATEGORIES.includes(type) ? "Female" : "Male";
 
-const healthFacilities: Facility[] = HEALTH_PLAN.map((h, i) => {
-  const code = `HF${201 + i}`;
-  const [lat, lng] = coordsFor(h.tehsil);
+/**
+ * Real DHO North Waziristan health facilities, one per register row. The register
+ * gives no coordinates, so lat and lng stay null and the facility is not plotted.
+ */
+const healthFacilities: Facility[] = HEALTH_SOURCE.map((src) => {
+  const code = src.code ?? `HF${String(src.serial).padStart(3, "0")}`;
+  const id = `HF-${code}`;
+  const r = schoolRng(id, 0x4ea);
+  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+  const infra = {} as Record<InfraKey, InfraFlag>;
+  for (const k of INFRA_KEYS) {
+    const daysAgo = r() < 0.16 ? int(5, 41) : int(0, 3);
+    infra[k] = { ok: r() >= 0.14, updated: addDays(TODAY, -daysAgo) };
+  }
+  const section = HEALTH_SECTION(src.type);
+  const tier = src.type ? HEALTH_TIER[src.type] : "post";
   return {
-    id: code,
+    id,
     code,
-    name: h.name,
+    name: src.name,
     kind: "health",
     department: "Health",
-    section: h.section ?? "Male",
-    district: "Bannu",
-    operational: true,
-    tehsil: h.tehsil,
-    village: h.village,
-    lat,
-    lng,
-    coordsVerified: h.type !== "BHU" || chance(0.6),
-    channel: h.type === "BHU" && chance(0.55) ? "sms" : "app",
-    rosterVersion: `RV0${rand(2, 6)}`,
-    infra: infraFlags(0.12),
+    section,
+    district: DISTRICT,
+    subDivision: src.subDivision,
+    tehsil: src.tehsil,
+    village: src.unionCouncil ?? "Union council not stated",
+    unionCouncil: src.unionCouncil,
+    lat: null,
+    lng: null,
+    coordsVerified: false,
+    operational: src.status === "Functional",
+    healthSource: src,
+    channel: tier === "post" || tier === "unit" ? (r() < 0.55 ? "sms" : "app") : "app",
+    rosterVersion: `RV0${int(2, 6)}`,
+    infra,
     equipment: {
-      label: h.type === "BHU" ? "Vaccine fridge" : "Generator",
-      ok: !chance(0.22),
-      updated: addDays(TODAY, -rand(0, 8)),
+      label: tier === "post" || tier === "unit" ? "Vaccine fridge" : "Generator",
+      ok: r() >= 0.22,
+      updated: addDays(TODAY, -int(0, 8)),
     },
-    healthType: h.type,
-    typeLabel: h.label ?? HEALTH_TYPE_LABEL[h.type],
-    headName: personName(h.section === "Female" ? "F" : "M"),
-    phoneMasked: `03••-•••${rand(1000, 9899)}`,
-  };
+    healthType: src.type,
+    typeLabel: src.type ? HEALTH_CATEGORY_LABEL[src.type] : "Category not stated",
+    headName: "Not recorded",
+    phoneMasked: `03••-•••${int(1000, 9899)}`,
+  } satisfies Facility;
 });
+const healthById: Record<string, Facility> = Object.fromEntries(
+  healthFacilities.map((f) => [f.id, f]),
+);
+
+/** How many named staff the HR returns give each facility, by register serial. */
+const HR_ROSTER_SIZE: Record<number, number> = (() => {
+  const out: Record<number, number> = {};
+  for (const row of HEALTH_STAFF_SOURCE) {
+    if (row.facilitySerial != null) out[row.facilitySerial] = (out[row.facilitySerial] ?? 0) + 1;
+  }
+  return out;
+})();
+/** The named staff the HR returns give this facility, 0 where no return covers it. */
+export const hrRosterSize = (f: Facility) =>
+  f.healthSource ? (HR_ROSTER_SIZE[f.healthSource.serial] ?? 0) : 0;
+
+/**
+ * Fixed health facilities used by the review queue, complaints and tests as stable
+ * examples. The HR returns do not cover every facility — the DHQ hospital's own return
+ * is not among them — so the shift examples use the facilities with the fullest
+ * rosters, chosen by register order so they never move.
+ */
+const byRoster = (pool: Facility[]) =>
+  [...pool].sort((a, b) => hrRosterSize(b) - hrRosterSize(a) || a.code.localeCompare(b.code));
+const staffed = byRoster(healthFacilities.filter((f) => f.operational));
+export const DEMO_HEALTH = {
+  /** The district headquarters hospital, top of the health hierarchy. */
+  headquarters: healthFacilities.find((f) => f.healthType === "DHQ")!.id,
+  /** Fullest roster in the district: used for the shift and coverage examples. */
+  district: staffed[0]!.id,
+  /** Second fullest: used for the second critical-issue example. */
+  tehsil: staffed[1]!.id,
+  /** Fullest female-section roster. */
+  female: byRoster(healthFacilities.filter((f) => f.operational && f.section === "Female"))[0]!.id,
+  /** A functional facility that reports by SMS. */
+  sms: staffed.find((f) => f.channel === "sms")!.id,
+} as const;
 {
-  const rhcKakki = healthFacilities[3];
-  if (rhcKakki)
-    rhcKakki.infra.electricity = { ok: false, updated: TODAY, note: "Feeder tripped since 06:10" };
-  const hf203 = healthFacilities[2];
-  if (hf203) hf203.channel = "app";
+  const main = healthById[DEMO_HEALTH.district];
+  if (main) main.channel = "app";
+  const second = healthById[DEMO_HEALTH.tehsil];
+  if (second)
+    second.infra.electricity = { ok: false, updated: TODAY, note: "Feeder tripped since 06:10" };
 }
 
 export const facilities: Facility[] = [...schools, ...healthFacilities];
@@ -718,60 +737,59 @@ const BPS: Record<Designation, number> = {
   "Ward Orderly": 3,
 };
 
-function healthPostPlan(t: HealthType): Partial<Record<HealthDesignation, number>> {
-  switch (t) {
-    case "DHQ":
-      return {
-        "Medical Officer": 22,
-        "Women Medical Officer": 10,
-        "Charge Nurse": 38,
-        LHV: 6,
-        Dispenser: 12,
-        Pharmacist: 5,
-        "Lab Technician": 11,
-        "Ward Orderly": 36,
-      };
-    case "WCH":
-      return {
-        "Medical Officer": 8,
-        "Women Medical Officer": 12,
-        "Charge Nurse": 22,
-        LHV: 8,
-        Dispenser: 5,
-        Pharmacist: 3,
-        "Lab Technician": 5,
-        "Ward Orderly": 16,
-      };
-    case "RHC":
-      return {
-        "Medical Officer": rand(3, 4),
-        "Women Medical Officer": rand(1, 2),
-        "Charge Nurse": rand(6, 8),
-        LHV: 2,
-        Dispenser: rand(3, 4),
-        Pharmacist: 1,
-        "Lab Technician": 2,
-        "Ward Orderly": rand(6, 8),
-      };
-    case "BHU":
-      return {
-        "Medical Officer": 1,
-        LHV: 1,
-        Dispenser: rand(2, 3),
-        "Charge Nurse": rand(2, 3),
-        "Lab Technician": 1,
-        "Ward Orderly": rand(4, 6),
-        "Women Medical Officer": chance(0.4) ? 1 : 0,
-      };
+/**
+ * Which part of a roster a designation belongs to. Health designations come from
+ * the HR returns as free text ("DISPENSOR", "Beshity/Sweeper", "MO (Fixed Pay)"),
+ * so they are grouped by keyword rather than matched exactly.
+ */
+export function staffGroupOf(designation: string, kind: "school" | "health"): StaffGroup {
+  const d = designation.toLowerCase();
+  if (kind === "school") {
+    return /headmaster|headmistress|principal/.test(d)
+      ? "head"
+      : /naib qasid|chowkidar|sweeper|aya|peon/.test(d)
+        ? "support"
+        : "teacher";
   }
+  if (/^dr\b|doctor|^mo\b|medical officer|specialist|surgeon|smo|wmo|consultant|dental/.test(d)) {
+    return "doctor";
+  }
+  if (
+    /nurse|lhv|lady health|dispens|pharmac|technician|tech\b|midwife|dai\b|paramedic|epi|lab|radiograph|physio|supervisor|vaccinator/.test(
+      d,
+    )
+  ) {
+    return "paramedic";
+  }
+  return "support";
+}
+
+/** Pay scale for a canonical school designation; health returns state none. */
+const bpsOf = (designation: string): number | null =>
+  (BPS as Record<string, number | undefined>)[designation] ?? null;
+
+/** Title case for an HR designation written in capitals ("DISPENSOR" -> "Dispensor"). */
+function titleCase(text: string): string {
+  return text.replace(/[A-Za-z]+/g, (w) =>
+    w.length <= 3 && w === w.toUpperCase() && !/^(the|and|for)$/i.test(w)
+      ? w
+      : w[0]!.toUpperCase() + w.slice(1).toLowerCase(),
+  );
 }
 
 export interface PostLine {
   facilityId: string;
-  designation: Designation;
+  /** School posts use a designation; health posts use the register's own groups. */
+  designation: string;
   sanctioned: number;
   filled: number;
 }
+
+/**
+ * Staff rows from the HR returns whose facility name matches no register entry.
+ * They are shown in the staff directory under the name their return gives.
+ */
+export const HEALTH_STAFF_UNMATCHED: HealthStaffRecord[] = [];
 
 export const staff: Staff[] = [];
 export const posts: PostLine[] = [];
@@ -787,12 +805,13 @@ const TEACHING_MIX: Record<SchoolLevel, SchoolDesignation[]> = {
   let sid = 1;
   const pushStaff = (
     f: Facility,
-    desig: Designation,
+    designation: string,
     tcode: number,
     gender: "M" | "F",
     name: string,
     shiftEligibility: Staff["shiftEligibility"],
     r: () => number,
+    contact?: string | null,
   ) => {
     staff.push({
       id: `ST${String(sid++).padStart(4, "0")}`,
@@ -800,9 +819,10 @@ const TEACHING_MIX: Record<SchoolLevel, SchoolDesignation[]> = {
       name,
       initials: initialsOf(name),
       gender,
-      personalNoMasked: `••••${100 + Math.floor(r() * 890)}`,
-      designation: desig,
-      bps: BPS[desig],
+      personalNoMasked: contact ?? `••••${100 + Math.floor(r() * 890)}`,
+      designation,
+      group: staffGroupOf(designation, f.kind),
+      bps: bpsOf(designation),
       facilityId: f.id,
       employment: r() < 0.78 ? "Regular" : "Contract",
       shiftEligibility,
@@ -828,31 +848,65 @@ const TEACHING_MIX: Record<SchoolLevel, SchoolDesignation[]> = {
       pushStaff(f, desig, tcode++, gender, name, ["Day"], r);
     }
   }
+
+  // Health: every named person from the DHO sub-division HR returns, at the facility
+  // their return lists. Names, designations, contacts and jurisdictions are real; the
+  // shifts each person can cover are a seeded simulation, as no file states them.
+  const FEMALE_POST = /dai\b|lhv|lady health|midwife|nurse|aya|female|wmo|women/i;
+  const FEMALE_NAME =
+    /\b(bibi|begum|khatoon|jana|naz|gul ?rukh|zubida|shah ?naz|kalsoom|romana|maryam\w*|fatma|hafsa|kainat|sadiqa|farzana|masood ?bibi|laiqa|shamim|nasreen|amina|bushra)\b/i;
+  // The register gives some facilities no code, so staff are attached by the register
+  // row's serial, which every matched row carries.
+  const unmatchedStaff: HealthStaffRecord[] = [];
+  const staffBySerial: Record<number, HealthStaffRecord[]> = {};
+  for (const row of HEALTH_STAFF_SOURCE) {
+    if (row.facilitySerial != null) (staffBySerial[row.facilitySerial] ??= []).push(row);
+    else unmatchedStaff.push(row);
+  }
   for (const f of healthFacilities) {
+    const src = f.healthSource!;
+    const r = schoolRng(f.id, 0x57b);
+    const rows = staffBySerial[src.serial] ?? [];
     let tcode = 101;
-    const plan = healthPostPlan(f.healthType!);
-    for (const [desig, sanctioned] of Object.entries(plan) as [Designation, number][]) {
-      if (!sanctioned) continue;
-      let filled = sanctioned;
-      for (let i = 0; i < sanctioned; i++) if (chance(0.13)) filled--;
-      posts.push({ facilityId: f.id, designation: desig, sanctioned, filled });
-      for (let i = 0; i < filled; i++) {
-        let gender: "M" | "F";
-        if (desig === "Women Medical Officer" || desig === "LHV") gender = "F";
-        else if (desig === "Charge Nurse") gender = chance(0.7) ? "F" : "M";
-        else gender = chance(0.2) ? "F" : "M";
-        // Women's facilities are staffed by women.
-        if (f.section === "Female") gender = "F";
-        const name = personName(gender);
-        const shiftEligibility = shuffle(["M", "E", "N"] as ShiftKey[]).slice(
-          0,
-          desig === "Medical Officer" || desig === "Charge Nurse" || desig === "Ward Orderly"
-            ? 3
-            : rand(1, 2),
-        ) as ShiftKey[];
-        pushStaff(f, desig, tcode++, gender, name, shiftEligibility, rng);
-      }
+    for (const row of rows) {
+      const designation = titleCase(row.designation ?? "Post not stated");
+      const group = staffGroupOf(designation, "health");
+      const gender: "M" | "F" =
+        FEMALE_POST.test(designation) || FEMALE_NAME.test(row.name) ? "F" : "M";
+      const shiftEligibility = (
+        isRoundTheClock(f)
+          ? shuffle(["M", "E", "N"] as ShiftKey[], r).slice(
+              0,
+              group === "doctor" || group === "support" ? 3 : 1 + Math.floor(r() * 2),
+            )
+          : ["M"]
+      ) as ShiftKey[];
+      pushStaff(f, designation, tcode++, gender, row.name, shiftEligibility, r, row.contact);
     }
+    // Sanctioned and filled posts, exactly as the register states them.
+    const postPlan: [string, number | null, number | null][] = [
+      ["Doctors", src.doctorsSanctioned, src.doctorsFilled],
+      ["Paramedics", src.paramedicsSanctioned, src.paramedicsFilled],
+      ["Support staff", src.supportSanctioned, src.supportFilled],
+    ];
+    for (const [designation, sanctioned, filled] of postPlan) {
+      if (sanctioned == null && filled == null) continue;
+      posts.push({
+        facilityId: f.id,
+        designation,
+        sanctioned: sanctioned ?? 0,
+        filled: filled ?? 0,
+      });
+    }
+  }
+  /** HR rows whose facility name matches no register entry; kept so none is lost. */
+  HEALTH_STAFF_UNMATCHED.push(...unmatchedStaff);
+  // The head of each facility is its most senior named post, where the return has one.
+  const SENIORITY = ["doctor", "paramedic", "support"] as const;
+  for (const f of healthFacilities) {
+    const roster = staff.filter((x) => x.facilityId === f.id);
+    const head = SENIORITY.flatMap((g) => roster.filter((x) => x.group === g))[0];
+    if (head) f.headName = head.name;
   }
 }
 export const staffById: Record<string, Staff> = Object.fromEntries(staff.map((s) => [s.id, s]));
@@ -883,8 +937,9 @@ function demoStatusFor(f: Facility): ReportStatus {
 const STATUS_OVERRIDES: Record<string, ReportStatus> = {
   [DEMO_SCHOOLS.rejectedSms]: "rejected",
   [DEMO_SCHOOLS.verifiedSms]: "verified",
-  HF203: "pending",
-  HF201: "verified",
+  [DEMO_HEALTH.tehsil]: "pending",
+  [DEMO_HEALTH.district]: "verified",
+  [DEMO_HEALTH.female]: "received",
 };
 
 function sessionFor(_f: Facility): ShiftKey {
@@ -1125,90 +1180,51 @@ export const isAccepted = (s: ReportStatus) =>
   s === "received" || s === "pending" || s === "verified";
 
 // ---------- Health shifts ----------
-function minimums(t: HealthType, k: ShiftKey): Partial<Record<HealthDesignation, number>> {
-  const night = k === "N";
-  const eve = k === "E";
-  switch (t) {
-    case "DHQ":
-      return night
-        ? {
-            "Medical Officer": 3,
-            "Women Medical Officer": 1,
-            "Charge Nurse": 6,
-            Dispenser: 1,
-            Pharmacist: 1,
-            "Lab Technician": 1,
-            "Ward Orderly": 5,
-          }
-        : eve
-          ? {
-              "Medical Officer": 4,
-              "Women Medical Officer": 2,
-              "Charge Nurse": 7,
-              Dispenser: 2,
-              Pharmacist: 1,
-              "Lab Technician": 2,
-              "Ward Orderly": 6,
-            }
-          : {
-              "Medical Officer": 7,
-              "Women Medical Officer": 3,
-              "Charge Nurse": 10,
-              LHV: 2,
-              Dispenser: 3,
-              Pharmacist: 2,
-              "Lab Technician": 3,
-              "Ward Orderly": 9,
-            };
-    case "WCH":
-      return night
-        ? {
-            "Medical Officer": 1,
-            "Women Medical Officer": 2,
-            "Charge Nurse": 4,
-            LHV: 1,
-            "Ward Orderly": 3,
-          }
-        : eve
-          ? {
-              "Medical Officer": 2,
-              "Women Medical Officer": 2,
-              "Charge Nurse": 5,
-              LHV: 2,
-              "Ward Orderly": 4,
-            }
-          : {
-              "Medical Officer": 3,
-              "Women Medical Officer": 4,
-              "Charge Nurse": 7,
-              LHV: 3,
-              Dispenser: 2,
-              Pharmacist: 1,
-              "Lab Technician": 2,
-              "Ward Orderly": 5,
-            };
-    case "RHC":
-      return night
-        ? { "Medical Officer": 1, "Charge Nurse": 2, "Ward Orderly": 2 }
-        : eve
-          ? { "Medical Officer": 1, "Charge Nurse": 2, Dispenser: 1, "Ward Orderly": 2 }
-          : {
-              "Medical Officer": 2,
-              "Women Medical Officer": 1,
-              "Charge Nurse": 3,
-              LHV: 1,
-              Dispenser: 2,
-              "Lab Technician": 1,
-              "Ward Orderly": 2,
-            };
-    case "BHU":
-      return night
-        ? { "Charge Nurse": 1, "Ward Orderly": 1 }
-        : eve
-          ? { Dispenser: 1, "Charge Nurse": 1, "Ward Orderly": 1 }
-          : { "Medical Officer": 1, LHV: 1, Dispenser: 1, "Charge Nurse": 1, "Ward Orderly": 1 };
+/**
+ * Minimum staff on duty per shift, by tier and roster group. The register states
+ * sanctioned and filled posts but no shift minimums, so these are the prototype's
+ * own thresholds, used to flag a shift as below minimum.
+ */
+const SHIFT_MINIMUMS: Record<HealthTier, Record<ShiftKey, Partial<Record<StaffGroup, number>>>> = {
+  district: {
+    M: { doctor: 7, paramedic: 13, support: 9 },
+    E: { doctor: 4, paramedic: 9, support: 6 },
+    N: { doctor: 3, paramedic: 8, support: 5 },
+  },
+  tehsil: {
+    M: { doctor: 3, paramedic: 7, support: 5 },
+    E: { doctor: 2, paramedic: 5, support: 4 },
+    N: { doctor: 1, paramedic: 4, support: 3 },
+  },
+  centre: {
+    M: { doctor: 2, paramedic: 4, support: 2 },
+    E: { doctor: 1, paramedic: 2, support: 2 },
+    N: { doctor: 1, paramedic: 2, support: 2 },
+  },
+  unit: { M: { doctor: 1, paramedic: 2, support: 1 }, E: {}, N: {} },
+  post: { M: { paramedic: 1, support: 1 }, E: {}, N: {} },
+};
+const GROUP_LABEL: Record<StaffGroup, string> = {
+  head: "Head",
+  teacher: "Teacher",
+  doctor: "Doctor",
+  paramedic: "Paramedic",
+  support: "Support staff",
+};
+function minimums(f: Facility, k: ShiftKey): Record<string, number> {
+  const plan = SHIFT_MINIMUMS[tierOf(f)][k];
+  const roster = staffByFacility[f.id] ?? [];
+  const out: Record<string, number> = {};
+  for (const [group, min] of Object.entries(plan) as [StaffGroup, number][]) {
+    // Never ask for more people than the facility's filled posts can supply.
+    const available = roster.filter((x) => x.group === group).length;
+    const want = Math.min(min, available);
+    if (want > 0) out[GROUP_LABEL[group]] = want;
   }
+  return out;
 }
+const groupOfLabel = (label: string): StaffGroup | undefined =>
+  (Object.entries(GROUP_LABEL) as [StaffGroup, string][]).find(([, l]) => l === label)?.[0];
 
 const FAULTS = [
   "Autoclave not reaching temperature",
@@ -1233,10 +1249,19 @@ const INTERRUPTIONS = [
   "Ambulance at Peshawar referral since 21:40",
 ];
 
+/** Beds by tier; the register does not state bed numbers. */
+const BEDS_BY_TIER: Record<HealthTier, number> = {
+  district: 220,
+  tehsil: 60,
+  centre: 20,
+  unit: 6,
+  post: 2,
+};
+
 export const shifts: Shift[] = [];
 export const shiftsByFacility: Record<string, Record<ShiftKey, Shift>> = {};
 for (const f of healthFacilities) {
-  const t = f.healthType!;
+  const tier = tierOf(f);
   const list = staffByFacility[f.id] ?? [];
   const map = {} as Record<ShiftKey, Shift>;
   const used = new Set<string>();
@@ -1249,16 +1274,16 @@ for (const f of healthFacilities) {
       k === "N"
         ? `${formatShortDate(date)} 20:00 to ${formatShortDate(TODAY)} 08:00`
         : `${formatShortDate(date)} ${hhmm(startMin)} to ${hhmm(endMin)}`;
-    const required = minimums(t, k);
+    const required = minimums(f, k);
     const assignments: ShiftAssignment[] = [];
-    for (const [role, min] of Object.entries(required) as [HealthDesignation, number][]) {
-      // Prefer staff eligible for this shift, then fall back to anyone of the role not yet rostered.
+    for (const [role, min] of Object.entries(required) as [string, number][]) {
+      const group = groupOfLabel(role);
+      // Prefer staff eligible for this shift, then fall back to anyone of the group not yet rostered.
       const eligible = list.filter(
-        (s) =>
-          s.designation === role && !used.has(s.id) && (s.shiftEligibility as string[]).includes(k),
+        (s) => s.group === group && !used.has(s.id) && (s.shiftEligibility as string[]).includes(k),
       );
       const others = list.filter(
-        (s) => s.designation === role && !used.has(s.id) && !eligible.includes(s),
+        (s) => s.group === group && !used.has(s.id) && !eligible.includes(s),
       );
       const pool = [...eligible, ...others];
       const want = Math.min(pool.length, min + (chance(0.7) ? 1 : 0));
@@ -1329,21 +1354,28 @@ for (const f of healthFacilities) {
       used.add(off.id);
       assignments.push({
         staffId: off.id,
-        role: off.designation as HealthDesignation,
+        role: GROUP_LABEL[off.group],
         status: "Off-duty",
         note: "Rest day after night duty",
       });
     }
     if (phase === "upcoming") for (const a of assignments) a.status = "Present";
-    const bedsTotal = t === "DHQ" ? 220 : t === "WCH" ? 120 : t === "RHC" ? 20 : 6;
+    const bedsTotal = BEDS_BY_TIER[tier];
+    // Service availability comes from the register's own OPD / emergency / labour room
+    // / laboratory / EPI columns where it states them.
+    const src = f.healthSource;
     const services: Partial<Record<Service, boolean>> = {};
     const avail: Service[] =
-      t === "BHU"
-        ? ["Lab", "Delivery room"]
-        : t === "RHC"
-          ? ["Lab", "X-ray", "Ambulance", "Oxygen", "Delivery room"]
-          : [...SERVICES];
-    for (const s of avail) services[s] = !chance(0.13);
+      tier === "post"
+        ? ["Delivery room"]
+        : tier === "unit"
+          ? ["Lab", "Delivery room"]
+          : tier === "centre"
+            ? ["Lab", "X-ray", "Ambulance", "Oxygen", "Delivery room"]
+            : [...SERVICES];
+    for (const x of avail) services[x] = !chance(0.13);
+    if (src?.laboratory != null) services.Lab = src.laboratory;
+    if (src?.labourRoom != null) services["Delivery room"] = src.labourRoom;
     const faults = chance(0.45) ? [pick(FAULTS)] : [];
     const stockOuts = chance(0.5) ? shuffle(STOCKOUTS).slice(0, rand(1, 2)) : [];
     const interruptions = k === "N" && chance(0.4) ? [pick(INTERRUPTIONS)] : [];
@@ -1361,17 +1393,17 @@ for (const f of healthFacilities) {
       required,
       assignments,
       opd:
-        k === "E"
+        k !== "M" || f.healthSource?.opd === false
           ? null
-          : k === "N"
-            ? null
-            : t === "DHQ"
-              ? rand(780, 1240)
-              : t === "WCH"
-                ? rand(310, 520)
-                : t === "RHC"
-                  ? rand(90, 210)
-                  : rand(24, 78),
+          : tier === "district"
+            ? rand(780, 1240)
+            : tier === "tehsil"
+              ? rand(310, 520)
+              : tier === "centre"
+                ? rand(90, 210)
+                : tier === "unit"
+                  ? rand(24, 78)
+                  : rand(6, 34),
       bedsAvailable: Math.round(bedsTotal * (0.08 + rng() * 0.3)),
       bedsTotal,
       services,
@@ -1383,7 +1415,7 @@ for (const f of healthFacilities) {
         acknowledgedBy: ack != null ? personName("F") : null,
       },
     };
-    if (f.code === "HF204" && k === "M") {
+    if (f.id === DEMO_HEALTH.tehsil && k === "M") {
       shift.services.Oxygen = false;
       shift.handover.faults = [
         "Oxygen cylinders empty, refill vehicle delayed",
@@ -1402,17 +1434,15 @@ export function shiftCoverage(s: Shift) {
   const onSite = s.assignments.filter(
     (a) => ON_SITE.includes(a.status) && a.role in s.required,
   ).length;
-  const byRole = (Object.entries(s.required) as [HealthDesignation, number][]).map(
-    ([role, min]) => {
-      const rostered = s.assignments.filter(
-        (a) => a.role === role && a.status !== "Replacement" && a.status !== "Off-duty",
-      ).length;
-      const actual = s.assignments.filter(
-        (a) => a.role === role && ON_SITE.includes(a.status),
-      ).length;
-      return { role, min, rostered, actual, short: Math.max(0, min - actual) };
-    },
-  );
+  const byRole = (Object.entries(s.required) as [string, number][]).map(([role, min]) => {
+    const rostered = s.assignments.filter(
+      (a) => a.role === role && a.status !== "Replacement" && a.status !== "Off-duty",
+    ).length;
+    const actual = s.assignments.filter(
+      (a) => a.role === role && ON_SITE.includes(a.status),
+    ).length;
+    return { role, min, rostered, actual, short: Math.max(0, min - actual) };
+  });
   const covered = byRole.reduce((acc, r) => acc + Math.min(r.min, r.actual), 0);
   return { required, onSite, covered, byRole, belowMinimum: byRole.some((r) => r.short > 0) };
 }
@@ -1609,7 +1639,7 @@ export const OFFICERS = [
   "Saima Bangash, education inspector",
   "Dr. Irfan Marwat, health inspector",
   "Dr. Nazia Wazir, health inspector",
-  "Liaqat Ali, AC office Domel",
+  "Liaqat Ali, AC office Miranshah",
   "Murad Khan, district monitoring officer",
 ];
 const OWNERS_EDU = ["DEO office", "Hamid Khattak", "Saima Bangash"];
@@ -1758,14 +1788,14 @@ export const reviewItems: ReviewItem[] = (() => {
   add({
     type: "Critical facility issue",
     severity: "Critical",
-    facilityId: "HF204",
+    facilityId: DEMO_HEALTH.tehsil,
     createdDate: TODAY,
     createdMin: 8 * 60 + 35,
     detected: "Oxygen service is down in the morning shift.",
     why: "Oxygen is a critical service at a rural health centre. The handover notes say cylinders are empty and the refill vehicle is delayed.",
     evidence: [
       { label: "Service", value: "Oxygen: down" },
-      { label: "Shift", value: shiftsByFacility["HF204"]?.M.id ?? "" },
+      { label: "Shift", value: shiftsByFacility[DEMO_HEALTH.tehsil]?.M.id ?? "" },
       { label: "Patients referred since 08:00", value: "3" },
     ],
     status: "Open",
@@ -1774,7 +1804,7 @@ export const reviewItems: ReviewItem[] = (() => {
   add({
     type: "Critical facility issue",
     severity: "Critical",
-    facilityId: "HF204",
+    facilityId: DEMO_HEALTH.tehsil,
     createdDate: TODAY,
     createdMin: 6 * 60 + 25,
     detected: "No electricity since 06:10.",
@@ -1789,16 +1819,23 @@ export const reviewItems: ReviewItem[] = (() => {
   add({
     type: "Critical facility issue",
     severity: "Critical",
-    facilityId: "HF201",
+    facilityId: DEMO_HEALTH.district,
     createdDate: TODAY,
     createdMin: 9 * 60 + 50,
-    detected: "Emergency ward short of Charge Nurses during peak OPD hours.",
-    why: "Two Charge Nurses are absent without replacement while OPD has crossed 800 by 11:00.",
+    detected: "Emergency ward short of paramedic staff during peak OPD hours.",
+    why: "Two paramedics are absent without replacement while OPD has crossed 800 by 11:00.",
     evidence: [
-      { label: "OPD so far", value: String(shiftsByFacility["HF201"]?.M.opd ?? 0) },
       {
-        label: "Charge Nurses on site",
-        value: `${shiftCoverage(shiftsByFacility["HF201"]!.M).byRole.find((r) => r.role === "Charge Nurse")?.actual ?? 0} of 10`,
+        label: "OPD so far",
+        value: String(shiftsByFacility[DEMO_HEALTH.district]?.M.opd ?? 0),
+      },
+      {
+        label: "Paramedics on site",
+        value: (() => {
+          const m = shiftsByFacility[DEMO_HEALTH.district]?.M;
+          const line = m && shiftCoverage(m).byRole.find((r) => r.role === "Paramedic");
+          return line ? `${line.actual} of ${line.min}` : "Not rostered";
+        })(),
       },
     ],
     status: "Open",
@@ -1990,7 +2027,7 @@ export interface SmsEntry {
 export const complaints: Complaint[] = [
   {
     id: "CMP-1001",
-    facilityIds: [DEMO_SCHOOLS.complaintA, DEMO_SCHOOLS.complaintB, "HF207"],
+    facilityIds: [DEMO_SCHOOLS.complaintA, DEMO_SCHOOLS.complaintB, DEMO_HEALTH.sms],
     title: "Joint inspection of water and sanitation facilities",
     description:
       "Arrange a coordinated inspection of drinking water and sanitation at the listed institutions. Each institution head should confirm availability, record repair needs and provide an action update to the district coordination cell.",
@@ -2016,8 +2053,8 @@ export const complaints: Complaint[] = [
   },
   {
     id: "CMP-1002",
-    facilityIds: ["HF204"],
-    title: "Restore oxygen availability at RHC Kakki",
+    facilityIds: [DEMO_HEALTH.tehsil],
+    title: "Restore oxygen availability at the tehsil hospital",
     description:
       "Oxygen availability requires urgent follow-up. Coordinate refill delivery, check backup equipment and record confirmation from the facility in-charge before closing the complaint.",
     category: "Service availability",
@@ -2099,16 +2136,18 @@ export const institutionProfiles: Record<string, InstitutionProfile> = Object.fr
     return [
       f.id,
       {
-        reference: school ? `EMIS ${f.source?.emis ?? "not given"}` : `REG-BNU-${f.code}`,
+        reference: school
+          ? `EMIS ${f.source?.emis ?? "not given"}`
+          : `Facility code ${f.healthSource?.code ?? "not given"}`,
         established: integer(1968, 2015),
         address: school
-          ? `${f.village}, ${f.tehsil}, District North Waziristan`
-          : `${f.village}, ${f.tehsil} tehsil, District Bannu`,
+          ? `${f.village}, ${f.tehsil}, District ${f.district}`
+          : `${f.unionCouncil ?? "union council not stated"}, ${f.tehsil} tehsil, District ${f.district}`,
         hours: school
           ? "Monday–Friday · 08:00–14:00"
-          : f.healthType === "BHU"
-            ? "OPD 08:00–14:00 · rostered duty thereafter"
-            : "24-hour duty roster · OPD 08:00–14:00",
+          : isRoundTheClock(f)
+            ? "24-hour duty roster · OPD 08:00–14:00"
+            : "OPD 08:00–14:00 · rostered duty thereafter",
         area: `${integer(school ? 4 : 7, school ? 18 : 42)} kanal`,
         ownership: "Government / departmental use",
         rooms,
@@ -2193,33 +2232,62 @@ export interface FacilityPatientStats {
   icuTotal: number;
 }
 
+/** A per-tier range, picked by a facility's tier. */
+type TierRange = Record<HealthTier, [number, number]>;
+
 export const patientStats: FacilityPatientStats[] = (() => {
   const r = mulberry32(2311 * 13);
   const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+  const byTier = (tier: HealthTier, range: TierRange) => int(...range[tier]);
+  const EMERGENCY: TierRange = {
+    district: [32, 68],
+    tehsil: [12, 28],
+    centre: [4, 12],
+    unit: [0, 3],
+    post: [0, 1],
+  };
+  const ADMISSIONS: TierRange = {
+    district: [18, 42],
+    tehsil: [8, 22],
+    centre: [2, 8],
+    unit: [0, 2],
+    post: [0, 0],
+  };
+  const DISCHARGES: TierRange = {
+    district: [14, 36],
+    tehsil: [6, 18],
+    centre: [1, 6],
+    unit: [0, 2],
+    post: [0, 0],
+  };
+  const REFERRALS: TierRange = {
+    district: [2, 8],
+    tehsil: [1, 5],
+    centre: [0, 4],
+    unit: [0, 2],
+    post: [0, 1],
+  };
+  const ICU: Record<HealthTier, number> = {
+    district: 18,
+    tehsil: 8,
+    centre: 0,
+    unit: 0,
+    post: 0,
+  };
   return healthFacilities.map((f) => {
     const shift = shiftsByFacility[f.id]?.M;
     const opd = shift?.opd ?? 0;
-    const t = f.healthType!;
-    const bedsTotal = t === "DHQ" ? 220 : t === "WCH" ? 120 : t === "RHC" ? 20 : 6;
+    const tier = tierOf(f);
+    const bedsTotal = BEDS_BY_TIER[tier];
     const occ = Math.round(bedsTotal * (0.55 + r() * 0.3));
-    const icuTotal = t === "DHQ" ? 18 : t === "WCH" ? 8 : 0;
+    const icuTotal = ICU[tier];
     return {
       facilityId: f.id,
       opdToday: opd,
-      emergencyToday:
-        t === "DHQ"
-          ? int(32, 68)
-          : t === "WCH"
-            ? int(12, 28)
-            : t === "RHC"
-              ? int(4, 12)
-              : int(0, 3),
-      admissionsToday:
-        t === "DHQ" ? int(18, 42) : t === "WCH" ? int(8, 22) : t === "RHC" ? int(2, 8) : int(0, 2),
-      dischargesToday:
-        t === "DHQ" ? int(14, 36) : t === "WCH" ? int(6, 18) : t === "RHC" ? int(1, 6) : int(0, 2),
-      referralsToday:
-        t === "DHQ" ? int(2, 8) : t === "WCH" ? int(1, 5) : t === "RHC" ? int(0, 4) : int(0, 2),
+      emergencyToday: byTier(tier, EMERGENCY),
+      admissionsToday: byTier(tier, ADMISSIONS),
+      dischargesToday: byTier(tier, DISCHARGES),
+      referralsToday: byTier(tier, REFERRALS),
       bedsOccupied: Math.min(occ, bedsTotal),
       bedsTotal,
       icuOccupied: icuTotal ? Math.min(int(Math.floor(icuTotal * 0.5), icuTotal), icuTotal) : 0,
@@ -2399,31 +2467,54 @@ const PATIENT_LAST = [
   "Niazi",
 ];
 
-export const daybookEntries: DaybookEntry[] = (() => {
-  const r = mulberry32(2311 * 19);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const entries: DaybookEntry[] = [];
-  for (const f of healthFacilities) {
+/**
+ * Per-institution detail (patient daybooks, student samples, gate logs, weekly rows)
+ * is built the first time a page asks for that institution and then kept. Each
+ * institution has its own seeded stream keyed on its id, so a value never depends on
+ * which pages were opened first, and the district's 1,280 institutions are never all
+ * generated at once.
+ */
+function perFacility<T>(salt: number, build: (f: Facility, r: () => number) => T, empty: T) {
+  const cache = new Map<string, T>();
+  return (facilityId: string): T => {
+    const hit = cache.get(facilityId);
+    if (hit !== undefined) return hit;
+    const f = facilityById[facilityId];
+    const value = f ? build(f, mulberry32(hashString(facilityId) ^ salt)) : empty;
+    cache.set(facilityId, value);
+    return value;
+  };
+}
+
+/** Today's out-patient daybook for one health facility. */
+export const daybookFor = perFacility<DaybookEntry[]>(
+  0xdb1,
+  (f, r) => {
+    if (f.kind !== "health") return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const tier = tierOf(f);
     const count =
-      f.healthType === "DHQ"
+      tier === "district"
         ? int(35, 55)
-        : f.healthType === "WCH"
+        : tier === "tehsil"
           ? int(15, 30)
-          : f.healthType === "RHC"
+          : tier === "centre"
             ? int(8, 18)
-            : int(3, 8);
+            : tier === "unit"
+              ? int(3, 8)
+              : int(1, 4);
+    const statuses: DaybookEntry["status"][] = [
+      "Treated",
+      "Treated",
+      "Treated",
+      "Admitted",
+      "Referred",
+      "Under observation",
+    ];
+    const entries: DaybookEntry[] = [];
     for (let i = 0; i < count; i++) {
       const isMale = r() > 0.45;
-      const age = int(1, 85);
       const idx = int(0, COMPLAINTS.length - 1);
-      const statuses: DaybookEntry["status"][] = [
-        "Treated",
-        "Treated",
-        "Treated",
-        "Admitted",
-        "Referred",
-        "Under observation",
-      ];
       entries.push({
         id: `DB-${f.code}-${String(i + 1).padStart(3, "0")}`,
         facilityId: f.id,
@@ -2431,7 +2522,7 @@ export const daybookEntries: DaybookEntry[] = (() => {
         patientName: isMale
           ? `${PATIENT_FIRST_M[int(0, PATIENT_FIRST_M.length - 1)]} ${PATIENT_LAST[int(0, PATIENT_LAST.length - 1)]}`
           : `${PATIENT_FIRST_F[int(0, PATIENT_FIRST_F.length - 1)]} ${PATIENT_LAST[int(0, PATIENT_LAST.length - 1)]}`,
-        age,
+        age: int(1, 85),
         gender: isMale ? "M" : "F",
         cnic: `1720${int(1, 9)}-${int(1000000, 9999999)}-${int(1, 9)}`,
         complaint: COMPLAINTS[idx]!,
@@ -2442,17 +2533,10 @@ export const daybookEntries: DaybookEntry[] = (() => {
         status: statuses[int(0, statuses.length - 1)]!,
       });
     }
-  }
-  return entries;
-})();
-
-export const daybookByFacility: Record<string, DaybookEntry[]> = (() => {
-  const map: Record<string, DaybookEntry[]> = {};
-  for (const e of daybookEntries) {
-    (map[e.facilityId] ??= []).push(e);
-  }
-  return map;
-})();
+    return entries;
+  },
+  [],
+);
 
 // ---------- Doctor profiles (health staff extended) ----------
 export interface DoctorProfile {
@@ -2520,18 +2604,18 @@ const MEDICAL_FIELDS: {
   { specialisation: "Dentistry", qualifications: ["BDS", "BDS, FCPS"], departments: ["Dental"] },
 ];
 
-export const doctorProfiles: DoctorProfile[] = (() => {
-  const r = mulberry32(2311 * 23);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const profiles: DoctorProfile[] = [];
-  for (const f of healthFacilities) {
-    const docs = (staffByFacility[f.id] ?? []).filter(
-      (s) => s.designation === "Medical Officer" || s.designation === "Women Medical Officer",
-    );
+/** Professional detail for the doctors on one facility's roster. */
+export const doctorsFor = perFacility<DoctorProfile[]>(
+  0xd0c,
+  (f, r) => {
+    if (f.kind !== "health") return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const docs = (staffByFacility[f.id] ?? []).filter((x) => x.group === "doctor");
+    const tier = tierOf(f);
     // Smaller facilities have no theatre or ICU, so only the general fields apply.
     const fields = MEDICAL_FIELDS.filter((x) => {
-      if (f.healthType === "DHQ") return true;
-      if (f.healthType === "WCH")
+      if (tier === "district") return true;
+      if (tier === "tehsil")
         return !["Dentistry", "Orthopaedics", "Anaesthesia"].includes(x.specialisation);
       return [
         "General Medicine",
@@ -2540,37 +2624,34 @@ export const doctorProfiles: DoctorProfile[] = (() => {
         "Gynae & Obstetrics",
       ].includes(x.specialisation);
     });
-    for (const d of docs) {
-      // A Women Medical Officer may hold any field; only she may hold Gynae.
-      const eligible =
-        d.designation === "Women Medical Officer" ? fields : fields.filter((x) => !x.womenOnly);
+    return docs.map((d) => {
+      // A woman doctor may hold any field; only she may hold Gynae.
+      const eligible = d.gender === "F" ? fields : fields.filter((x) => !x.womenOnly);
       const field = eligible[int(0, eligible.length - 1)] ?? MEDICAL_FIELDS[0]!;
-      const years = int(2, 25);
       const seenToday = int(8, 32);
-      profiles.push({
+      return {
         staffId: d.id,
         facilityId: f.id,
         name: d.name,
         qualification: field.qualifications[int(0, field.qualifications.length - 1)]!,
         specialisation: field.specialisation,
-        yearsOfService: years,
+        yearsOfService: int(2, 25),
         patientsSeenToday: seenToday,
         // Roughly 24 working days, kept in step with today's figure.
         patientsThisMonth: seenToday * int(19, 25),
         department: field.departments[int(0, field.departments.length - 1)]!,
-      });
-    }
-  }
-  return profiles;
-})();
+      };
+    });
+  },
+  [],
+);
+/** The doctor profile of one staff member, or null if that post is not a doctor's. */
+export function doctorProfileFor(staffId: string): DoctorProfile | null {
+  const s = staffById[staffId];
+  if (!s) return null;
+  return doctorsFor(s.facilityId).find((d) => d.staffId === staffId) ?? null;
+}
 
-export const doctorsByFacility: Record<string, DoctorProfile[]> = (() => {
-  const map: Record<string, DoctorProfile[]> = {};
-  for (const p of doctorProfiles) (map[p.facilityId] ??= []).push(p);
-  return map;
-})();
-
-// ---------- Student directory (school detail) ----------
 export interface StudentRecord {
   id: string;
   facilityId: string;
@@ -2657,13 +2738,15 @@ const HIGH_SUBJECTS = [
   "Computer",
 ];
 
-export const studentRecords: StudentRecord[] = (() => {
-  const r = mulberry32(2311 * 29);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const records: StudentRecord[] = [];
-  for (const f of facilities.filter((f) => f.kind === "school")) {
+/** A short sample of students per class, for one school. */
+export const studentsFor = perFacility<StudentRecord[]>(
+  0x57d,
+  (f, r) => {
+    if (f.kind !== "school") return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
     const day = schoolDays[f.id];
-    if (!day) continue;
+    if (!day) return [];
+    const records: StudentRecord[] = [];
     for (const cls of day.classes) {
       const totalInClass = cls.enrolledBoys + cls.enrolledGirls;
       // A short demo sample per class; the real enrolment is the class total.
@@ -2698,17 +2781,11 @@ export const studentRecords: StudentRecord[] = (() => {
         });
       }
     }
-  }
-  return records;
-})();
+    return records;
+  },
+  [],
+);
 
-export const studentsByFacility: Record<string, StudentRecord[]> = (() => {
-  const map: Record<string, StudentRecord[]> = {};
-  for (const s of studentRecords) (map[s.facilityId] ??= []).push(s);
-  return map;
-})();
-
-// ---------- Biometric attendance log ----------
 export interface BiometricLog {
   staffId: string;
   facilityId: string;
@@ -2721,14 +2798,14 @@ export interface BiometricLog {
   date: string;
 }
 
-export const biometricLogs: BiometricLog[] = (() => {
-  const r = mulberry32(2311 * 31);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const EXPECTED_IN = 8 * 60;
-  const logs: BiometricLog[] = [];
-  for (const f of facilities) {
-    const staffList = staffByFacility[f.id] ?? [];
-    for (const s of staffList) {
+/** Today's gate scans for one institution's roster. */
+export const biometricFor = perFacility<BiometricLog[]>(
+  0xb10,
+  (f, r) => {
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const EXPECTED_IN = 8 * 60;
+    const logs: BiometricLog[] = [];
+    for (const s of staffByFacility[f.id] ?? []) {
       // The gate only has a record for someone who actually turned up, so
       // anyone absent, on leave or on duty elsewhere has no scan today.
       const mark = todayStatus(s);
@@ -2759,17 +2836,17 @@ export const biometricLogs: BiometricLog[] = (() => {
         date: TODAY,
       });
     }
-  }
-  return logs;
-})();
+    return logs;
+  },
+  [],
+);
+/** Today's gate scan for one staff member, or null if they did not scan in. */
+export function biometricForStaff(staffId: string): BiometricLog | null {
+  const s = staffById[staffId];
+  if (!s) return null;
+  return biometricFor(s.facilityId).find((l) => l.staffId === staffId) ?? null;
+}
 
-export const biometricByFacility: Record<string, BiometricLog[]> = (() => {
-  const map: Record<string, BiometricLog[]> = {};
-  for (const l of biometricLogs) (map[l.facilityId] ??= []).push(l);
-  return map;
-})();
-
-// ---------- Weekly attendance register (last 7 working days per school) ----------
 export interface DailyAttendanceRow {
   date: string;
   day: string;
@@ -2784,13 +2861,14 @@ export interface DailyAttendanceRow {
   remarks: string;
 }
 
-export const weeklyAttendance: Record<string, DailyAttendanceRow[]> = (() => {
-  const r = mulberry32(2311 * 37);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const map: Record<string, DailyAttendanceRow[]> = {};
-  for (const f of facilities.filter((f) => f.kind === "school" && f.operational)) {
+/** This week's attendance rows for one school. */
+export const weeklyAttendanceFor = perFacility<DailyAttendanceRow[]>(
+  0x7ea,
+  (f, r) => {
+    if (f.kind !== "school" || !f.operational) return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
     const day = schoolDays[f.id];
-    if (!day) continue;
+    if (!day) return [];
     const enrolled = day.classes.reduce((a, c) => a + c.enrolledBoys + c.enrolledGirls, 0);
     const staffCount = (staffByFacility[f.id] ?? []).length;
     const rows: DailyAttendanceRow[] = [];
@@ -2825,12 +2903,11 @@ export const weeklyAttendance: Record<string, DailyAttendanceRow[]> = (() => {
         remarks,
       });
     }
-    map[f.id] = rows;
-  }
-  return map;
-})();
+    return rows;
+  },
+  [],
+);
 
-// ---------- Doctor daily treatment log (per doctor, today's cases) ----------
 export interface TreatmentLogEntry {
   id: string;
   doctorStaffId: string;
@@ -2904,63 +2981,61 @@ const TREATMENTS = [
   "Oral rehydration + zinc",
 ];
 
-export const treatmentLogs: TreatmentLogEntry[] = (() => {
-  const r = mulberry32(2311 * 41);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const entries: TreatmentLogEntry[] = [];
-  for (const dp of doctorProfiles) {
-    // One row per patient the profile says the doctor saw, so the two agree.
-    const count = dp.patientsSeenToday;
-    for (let i = 0; i < count; i++) {
-      const isMale = r() > 0.45;
-      const idx = int(0, COMPLAINTS.length - 1);
-      const outcomes: TreatmentLogEntry["outcome"][] = [
-        "Discharged",
-        "Discharged",
-        "Discharged",
-        "Follow-up advised",
-        "Admitted",
-        "Referred",
-        "Under observation",
-      ];
-      const waived = r() < 0.35;
-      entries.push({
-        id: `TL-${dp.staffId}-${String(i + 1).padStart(3, "0")}`,
-        doctorStaffId: dp.staffId,
-        facilityId: dp.facilityId,
-        timeMin: int(8 * 60, 11 * 60 + 30),
-        patientName: isMale
-          ? `${PATIENT_FIRST_M[int(0, PATIENT_FIRST_M.length - 1)]} ${PATIENT_LAST[int(0, PATIENT_LAST.length - 1)]}`
-          : `${PATIENT_FIRST_F[int(0, PATIENT_FIRST_F.length - 1)]} ${PATIENT_LAST[int(0, PATIENT_LAST.length - 1)]}`,
-        age: int(1, 80),
-        gender: isMale ? "M" : "F",
-        complaint: COMPLAINTS[idx]!,
-        examination: EXAMINATIONS[int(0, EXAMINATIONS.length - 1)]!,
-        diagnosis: DIAGNOSES[idx]!,
-        treatment: TREATMENTS[int(0, TREATMENTS.length - 1)]!,
-        medicine: MEDICINES[idx]!,
-        labTests: LAB_TESTS[int(0, LAB_TESTS.length - 1)] ?? null,
-        outcome: outcomes[int(0, outcomes.length - 1)]!,
-        billingPkr: waived ? 0 : int(1, 8) * 100,
-        waived,
-        followUpDate: r() > 0.5 ? addDays(TODAY, int(3, 21)) : null,
-      });
+/** One row per patient the facility's doctors saw today. */
+export const treatmentsFor = perFacility<TreatmentLogEntry[]>(
+  0x71a,
+  (f, r) => {
+    if (f.kind !== "health") return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const outcomes: TreatmentLogEntry["outcome"][] = [
+      "Discharged",
+      "Discharged",
+      "Discharged",
+      "Follow-up advised",
+      "Admitted",
+      "Referred",
+      "Under observation",
+    ];
+    const entries: TreatmentLogEntry[] = [];
+    for (const dp of doctorsFor(f.id)) {
+      // One row per patient the profile says the doctor saw, so the two agree.
+      for (let i = 0; i < dp.patientsSeenToday; i++) {
+        const isMale = r() > 0.45;
+        const idx = int(0, COMPLAINTS.length - 1);
+        const waived = r() < 0.35;
+        entries.push({
+          id: `TL-${dp.staffId}-${String(i + 1).padStart(3, "0")}`,
+          doctorStaffId: dp.staffId,
+          facilityId: dp.facilityId,
+          timeMin: int(8 * 60, 11 * 60 + 30),
+          patientName: isMale
+            ? `${PATIENT_FIRST_M[int(0, PATIENT_FIRST_M.length - 1)]} ${PATIENT_LAST[int(0, PATIENT_LAST.length - 1)]}`
+            : `${PATIENT_FIRST_F[int(0, PATIENT_FIRST_F.length - 1)]} ${PATIENT_LAST[int(0, PATIENT_LAST.length - 1)]}`,
+          age: int(1, 80),
+          gender: isMale ? "M" : "F",
+          complaint: COMPLAINTS[idx]!,
+          examination: EXAMINATIONS[int(0, EXAMINATIONS.length - 1)]!,
+          diagnosis: DIAGNOSES[idx]!,
+          treatment: TREATMENTS[int(0, TREATMENTS.length - 1)]!,
+          medicine: MEDICINES[idx]!,
+          labTests: LAB_TESTS[int(0, LAB_TESTS.length - 1)] ?? null,
+          outcome: outcomes[int(0, outcomes.length - 1)]!,
+          billingPkr: waived ? 0 : int(1, 8) * 100,
+          waived,
+          followUpDate: r() > 0.5 ? addDays(TODAY, int(3, 21)) : null,
+        });
+      }
     }
-  }
-  return entries;
-})();
-
-export const treatmentLogsByDoctor: Record<string, TreatmentLogEntry[]> = (() => {
-  const map: Record<string, TreatmentLogEntry[]> = {};
-  for (const t of treatmentLogs) (map[t.doctorStaffId] ??= []).push(t);
-  return map;
-})();
-
-export const treatmentLogsByFacility: Record<string, TreatmentLogEntry[]> = (() => {
-  const map: Record<string, TreatmentLogEntry[]> = {};
-  for (const t of treatmentLogs) (map[t.facilityId] ??= []).push(t);
-  return map;
-})();
+    return entries;
+  },
+  [],
+);
+/** Today's treatment rows for one doctor. */
+export function treatmentsForDoctor(staffId: string): TreatmentLogEntry[] {
+  const s = staffById[staffId];
+  if (!s) return [];
+  return treatmentsFor(s.facilityId).filter((t) => t.doctorStaffId === staffId);
+}
 
 // ---------- Facility billing / revenue (health) ----------
 export interface FacilityBilling {
@@ -2977,41 +3052,30 @@ export interface FacilityBilling {
   patientsWaived: number;
 }
 
-export const facilityBillingToday: Record<string, FacilityBilling> = (() => {
-  const r = mulberry32(2311 * 43);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const map: Record<string, FacilityBilling> = {};
-  for (const f of healthFacilities) {
-    const logs = treatmentLogsByFacility[f.id] ?? [];
+/** Today's collection for one health facility. */
+export const billingFor = perFacility<FacilityBilling | null>(
+  0xb11,
+  (f, r) => {
+    if (f.kind !== "health") return null;
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const logs = treatmentsFor(f.id);
     const charged = logs.filter((l) => !l.waived);
     const waived = logs.filter((l) => l.waived);
-    const opd =
-      f.healthType === "DHQ"
-        ? int(15000, 35000)
-        : f.healthType === "WCH"
-          ? int(6000, 15000)
-          : int(1000, 5000);
-    const lab =
-      f.healthType === "DHQ"
-        ? int(8000, 20000)
-        : f.healthType === "WCH"
-          ? int(3000, 10000)
-          : int(500, 3000);
-    const bed =
-      f.healthType === "DHQ"
-        ? int(5000, 15000)
-        : f.healthType === "WCH"
-          ? int(2000, 8000)
-          : int(0, 2000);
-    const surg =
-      f.healthType === "DHQ" ? int(10000, 40000) : f.healthType === "WCH" ? int(2000, 15000) : 0;
-    const med =
-      f.healthType === "DHQ"
-        ? int(12000, 30000)
-        : f.healthType === "WCH"
-          ? int(5000, 15000)
-          : int(1000, 5000);
-    map[f.id] = {
+    const scale: Record<HealthTier, number> = {
+      district: 1,
+      tehsil: 0.42,
+      centre: 0.14,
+      unit: 0.06,
+      post: 0.03,
+    };
+    const k = scale[tierOf(f)];
+    const opd = Math.round(int(15000, 35000) * k);
+    const lab = Math.round(int(8000, 20000) * k);
+    const bed = Math.round(int(5000, 15000) * k);
+    const tier = tierOf(f);
+    const surg = tier === "district" || tier === "tehsil" ? Math.round(int(10000, 40000) * k) : 0;
+    const med = Math.round(int(12000, 30000) * k);
+    return {
       facilityId: f.id,
       date: TODAY,
       opdFees: opd,
@@ -3020,15 +3084,14 @@ export const facilityBillingToday: Record<string, FacilityBilling> = (() => {
       surgeryFees: surg,
       medicineCharges: med,
       totalCollected: opd + lab + bed + surg + med,
-      totalWaived: int(2000, 15000),
+      totalWaived: Math.round(int(2000, 15000) * k),
       patientsCharged: charged.length,
       patientsWaived: waived.length,
     };
-  }
-  return map;
-})();
+  },
+  null,
+);
 
-// ---------- Weekly billing trend (last 7 days per health facility) ----------
 export interface DailyBillingRow {
   date: string;
   day: string;
@@ -3042,12 +3105,13 @@ export interface DailyBillingRow {
   patientsTotal: number;
 }
 
-export const weeklyBilling: Record<string, DailyBillingRow[]> = (() => {
-  const r = mulberry32(2311 * 47);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const map: Record<string, DailyBillingRow[]> = {};
-  for (const f of healthFacilities) {
-    const base = facilityBillingToday[f.id]!;
+/** This week's collection rows for one health facility. */
+export const weeklyBillingFor = perFacility<DailyBillingRow[]>(
+  0xb12,
+  (f, r) => {
+    const base = billingFor(f.id);
+    if (!base) return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
     const rows: DailyBillingRow[] = [];
     for (let d = 6; d >= 0; d--) {
       const date = addDays(TODAY, -d);
@@ -3074,12 +3138,11 @@ export const weeklyBilling: Record<string, DailyBillingRow[]> = (() => {
         ),
       });
     }
-    map[f.id] = rows;
-  }
-  return map;
-})();
+    return rows;
+  },
+  [],
+);
 
-// ---------- Daily student attendance week view (per class per school) ----------
 export interface ClassDailyAttendance {
   className: string;
   date: string;
@@ -3093,13 +3156,14 @@ export interface ClassDailyAttendance {
   percentage: number;
 }
 
-export const classDailyAttendance: Record<string, ClassDailyAttendance[]> = (() => {
-  const r = mulberry32(2311 * 53);
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const map: Record<string, ClassDailyAttendance[]> = {};
-  for (const f of facilities.filter((f) => f.kind === "school" && f.operational)) {
+/** This week's class-by-class attendance for one school. */
+export const classAttendanceFor = perFacility<ClassDailyAttendance[]>(
+  0xc1a,
+  (f, r) => {
+    if (f.kind !== "school" || !f.operational) return [];
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
     const day = schoolDays[f.id];
-    if (!day) continue;
+    if (!day) return [];
     const rows: ClassDailyAttendance[] = [];
     for (let d = 6; d >= 0; d--) {
       const date = addDays(TODAY, -d);
@@ -3123,7 +3187,7 @@ export const classDailyAttendance: Record<string, ClassDailyAttendance[]> = (() 
         });
       }
     }
-    map[f.id] = rows;
-  }
-  return map;
-})();
+    return rows;
+  },
+  [],
+);

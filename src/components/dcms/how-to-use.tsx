@@ -8,7 +8,7 @@ const STORAGE_KEY = "dcms-guide-dismissed";
 const STEPS = [
   {
     title: "Pick who you are",
-    body: "Use the profile menu at the bottom of the sidebar to switch between the Deputy Commissioner, the Education Officer, the Health Officer and the Assistant Commissioner. On phones, open the navigation menu first. Every page then shows only that officer's facilities.",
+    body: "Use the profile menu at the bottom of the sidebar to switch between the Deputy Commissioner, the male and female Education Officers, the male and female Health Officers, and the Assistant Commissioner of each sub-division. On phones, open the navigation menu first. Every page then shows only that officer's institutions: a female officer sees girls' schools, mother and child centres and labour suits, and nothing else.",
   },
   {
     title: "Start on the Overview",

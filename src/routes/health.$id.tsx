@@ -29,10 +29,10 @@ import { Code, Panel } from "@/components/dcms/section";
 import { Segmented } from "@/components/dcms/segmented";
 import { Pill, STAFF_STATUS_TONE } from "@/components/dcms/status";
 import {
-  daybookByFacility,
-  doctorsByFacility,
+  daybookFor,
+  doctorsFor,
   facilityById,
-  facilityBillingToday,
+  billingFor,
   formatDate,
   hhmm,
   isAccepted,
@@ -43,10 +43,10 @@ import {
   shiftsByFacility,
   staffByFacility,
   staffById,
-  biometricByFacility,
-  treatmentLogsByDoctor,
-  treatmentLogsByFacility,
-  weeklyBilling,
+  biometricFor,
+  treatmentsForDoctor,
+  treatmentsFor,
+  weeklyBillingFor,
   type ShiftKey,
   type ShiftStaffStatus,
 } from "@/data/mock";
@@ -140,11 +140,40 @@ function HealthDetailPage() {
         <BackLink to="/health" label="All health facilities" />
         <PageHeader
           title={f.name}
-          description={`${f.typeLabel}, ${f.village}. ${staffList.length} staff on roster ${f.rosterVersion}. Use the tabs below for patients, doctors, billing and attendance.`}
+          description={`${f.typeLabel} in ${f.tehsil} tehsil, ${f.subDivision ?? "sub-division not stated"} sub-division${
+            f.unionCouncil ? `, union council ${f.unionCouncil}` : ""
+          }. ${
+            staffList.length
+              ? `${staffList.length} named staff on the DHO HR return`
+              : "no staff roster in the sub-division HR returns"
+          }. Use the tabs below for patients, doctors, billing and attendance.`}
         >
           <FacilityHeaderMeta f={f} report={r} />
         </PageHeader>
       </div>
+
+      {!f.operational && f.healthSource && (
+        <div className="panel border-l-[3px] border-l-problem p-4 text-sm">
+          <p className="font-semibold">
+            The DHO register lists this facility as non-functional
+            {f.healthSource.closureCause === "Security" ? " on security grounds" : ""}.
+          </p>
+          <p className="mt-1 text-ink-muted">
+            {[
+              f.healthSource.reason,
+              f.healthSource.remarks,
+              f.healthSource.closedSince
+                ? `Non-functional since ${f.healthSource.closedSince}.`
+                : null,
+              f.healthSource.staffStatus ? `Staff: ${f.healthSource.staffStatus}.` : null,
+              f.healthSource.buildingStatus ? `Building: ${f.healthSource.buildingStatus}.` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            No daily report is expected while it stays closed.
+          </p>
+        </div>
+      )}
 
       <TimestampStrip report={r} status={st} />
       {!confirmed && (
@@ -233,20 +262,20 @@ function HealthDetailPage() {
             value: "patients",
             label: "Patients",
             icon: Stethoscope,
-            count: (daybookByFacility[f.id] ?? []).length,
+            count: daybookFor(f.id).length,
           },
           {
             value: "doctors",
             label: "Doctors",
             icon: UserRound,
-            count: (doctorsByFacility[f.id] ?? []).length,
+            count: doctorsFor(f.id).length,
           },
           { value: "billing", label: "Billing", icon: Wallet },
           {
             value: "attendance",
             label: "Attendance",
             icon: Fingerprint,
-            count: (biometricByFacility[f.id] ?? []).length,
+            count: biometricFor(f.id).length,
           },
           { value: "record", label: "Institution record", icon: FileText },
         ]}
@@ -484,7 +513,7 @@ function HealthDetailPage() {
 }
 
 function PatientDaybook({ facilityId, confirmed }: { facilityId: string; confirmed: boolean }) {
-  const entries = daybookByFacility[facilityId] ?? [];
+  const entries = daybookFor(facilityId);
   const stats = patientStatsById[facilityId];
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? entries : entries.slice(0, 10);
@@ -584,7 +613,7 @@ function PatientDaybook({ facilityId, confirmed }: { facilityId: string; confirm
 }
 
 function DoctorProfiles({ facilityId }: { facilityId: string }) {
-  const doctors = doctorsByFacility[facilityId] ?? [];
+  const doctors = doctorsFor(facilityId);
   if (doctors.length === 0) return null;
 
   return (
@@ -636,7 +665,7 @@ function DoctorProfiles({ facilityId }: { facilityId: string }) {
 }
 
 function BiometricAttendance({ facilityId }: { facilityId: string }) {
-  const logs = biometricByFacility[facilityId] ?? [];
+  const logs = biometricFor(facilityId);
   if (logs.length === 0) return null;
   const onTime = logs.filter((l) => l.status === "On time").length;
   const late = logs.filter((l) => l.status === "Late").length;
@@ -700,8 +729,8 @@ function BiometricAttendance({ facilityId }: { facilityId: string }) {
 }
 
 function DoctorTreatmentLogs({ facilityId }: { facilityId: string }) {
-  const allLogs = treatmentLogsByFacility[facilityId] ?? [];
-  const doctors = doctorsByFacility[facilityId] ?? [];
+  const allLogs = treatmentsFor(facilityId);
+  const doctors = doctorsFor(facilityId);
   const [selectedDoc, setSelectedDoc] = useState<string>("all");
   const [expanded, setExpanded] = useState(false);
 
@@ -731,7 +760,7 @@ function DoctorTreatmentLogs({ facilityId }: { facilityId: string }) {
           <option value="all">All doctors ({allLogs.length})</option>
           {doctors.map((d) => (
             <option key={d.staffId} value={d.staffId}>
-              {d.name} ({(treatmentLogsByDoctor[d.staffId] ?? []).length})
+              {d.name} ({treatmentsForDoctor(d.staffId).length})
             </option>
           ))}
         </select>
@@ -837,8 +866,8 @@ function DoctorTreatmentLogs({ facilityId }: { facilityId: string }) {
 }
 
 function BillingSection({ facilityId }: { facilityId: string }) {
-  const billing = facilityBillingToday[facilityId];
-  const weekly = weeklyBilling[facilityId] ?? [];
+  const billing = billingFor(facilityId);
+  const weekly = weeklyBillingFor(facilityId);
   if (!billing) return null;
 
   const weekTotal = weekly.reduce((a, r) => a + r.total, 0);

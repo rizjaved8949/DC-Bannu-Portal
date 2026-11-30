@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { facilities } from "@/data/mock";
+import { facilities, statusOf, isReported } from "@/data/mock";
+import { districtSummary, pct } from "@/lib/metrics";
 import { AppStateProvider } from "@/lib/app-state";
 import { DailyReporting } from "@/components/dcms/overview/daily-reporting";
 
@@ -32,24 +33,42 @@ describe("Understandable daily reporting", () => {
         <DailyReporting facilities={facilities} />
       </AppStateProvider>,
     );
+    // The figures are read from the register itself, so the test keeps checking the
+    // split between outcomes rather than a snapshot of one day's counts.
+    const summary = districtSummary(facilities, statusOf);
+    const accepted = summary.reported - summary.rejected;
+    const outstanding = summary.total - summary.reported;
+    expect(summary.reported).toBe(facilities.filter((f) => isReported(statusOf(f.id))).length);
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(
-      "357 of 483 facilities have reported",
+      `${summary.reported} of ${summary.total} facilities have reported`,
     );
     expect(
-      screen.getByRole("img", { name: "74% of expected facilities have reported" }),
+      screen.getByRole("img", {
+        name: `${pct(summary.reported, summary.total, 0)}% of expected facilities have reported`,
+      }),
     ).toBeInTheDocument();
-    const accepted = screen.getByRole("link", { name: /Accepted by the server/ });
-    expect(within(accepted).getByText("325")).toBeInTheDocument();
+    const acceptedLink = screen.getByRole("link", { name: /Accepted by the server/ });
+    expect(within(acceptedLink).getByText(String(accepted))).toBeInTheDocument();
     expect(
-      within(accepted).getByText(/134 of these still need officer verification/),
+      within(acceptedLink).getByText(
+        new RegExp(`${summary.pending} of these still need officer verification`),
+      ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("link", { name: /Need correction/ })).getByText("32"),
+      within(screen.getByRole("link", { name: /Need correction/ })).getByText(
+        String(summary.rejected),
+      ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole("link", { name: /Not received yet/ })).getByText("126"),
+      within(screen.getByRole("link", { name: /Not received yet/ })).getByText(String(outstanding)),
     ).toBeInTheDocument();
-    expect(screen.getByText(/84 closed or non-functional schools excluded/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        new RegExp(
+          `${facilities.length - summary.total} closed or non-functional schools excluded`,
+        ),
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Each square is one facility/)).not.toBeInTheDocument();
   });
   it("handles an empty role/filter scope without invalid percentages or negative counts", () => {

@@ -38,8 +38,12 @@ const ROLE_ICONS: Record<RoleId, typeof Building2> = {
   "deo-f": GraduationCap,
   "dho-m": HeartPulse,
   "dho-f": HeartPulse,
-  "ac-domel-m": MapPinned,
-  "ac-domel-f": MapPinned,
+  "ac-miranshah-m": MapPinned,
+  "ac-miranshah-f": MapPinned,
+  "ac-mirali-m": MapPinned,
+  "ac-mirali-f": MapPinned,
+  "ac-razmak-m": MapPinned,
+  "ac-razmak-f": MapPinned,
 };
 
 function DemoLoginPage() {
@@ -182,8 +186,8 @@ function DemoLoginPage() {
             <fieldset className="login-role-options" disabled={entering}>
               <legend>
                 {section === "Male"
-                  ? "Male section · boys' schools and general health facilities"
-                  : "Female section · girls' schools and women's health facilities"}
+                  ? "Male section · boys' schools, hospitals, health centres and dispensaries"
+                  : "Female section · girls' schools, mother and child centres and labour suits"}
               </legend>
               {sectionRoles.map((role) => (
                 <RoleOption key={role.id} role={role} selected={selected} onSelect={setSelected} />

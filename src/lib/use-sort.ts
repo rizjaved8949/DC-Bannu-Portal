@@ -3,7 +3,12 @@ import { useMemo, useState } from "react";
 export type SortDir = "asc" | "desc";
 
 /** Simple client-side sort keyed by column id. */
-export function useSort<T, K extends string>(rows: T[], accessors: Record<K, (row: T) => string | number>, initial: K, initialDir: SortDir = "asc") {
+export function useSort<T, K extends string>(
+  rows: T[],
+  accessors: Record<K, (row: T) => string | number>,
+  initial: K,
+  initialDir: SortDir = "asc",
+) {
   const [key, setKey] = useState<K>(initial);
   const [dir, setDir] = useState<SortDir>(initialDir);
   const sorted = useMemo(() => {

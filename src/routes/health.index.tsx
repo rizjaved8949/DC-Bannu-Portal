@@ -13,14 +13,16 @@ import {
   isAccepted,
   hhmm,
   patientStatsById,
-  facilityBillingToday,
+  billingFor,
   REPORT_STATUS_ORDER,
   SERVICES,
   SHIFT_NAMES,
   shiftCoverage,
   shiftsByFacility,
+  staffByFacility,
   STATUS_LABEL,
   type ShiftKey,
+  type HealthCategory,
 } from "@/data/mock";
 import { downloadCsv } from "@/lib/csv";
 import { useApp, useScopedFacilities } from "@/lib/app-state";
@@ -59,7 +61,24 @@ type Col =
   | "status"
   | "emergency"
   | "admissions"
-  | "billing";
+  | "billing"
+  | "subDivision"
+  | "working"
+  | "roster";
+
+/** Register categories, largest first, for sorting the type column. */
+const HEALTH_CATEGORY_ORDER: HealthCategory[] = [
+  "DHQ",
+  "THQ",
+  "Type D",
+  "CH",
+  "RHC",
+  "BHU",
+  "CHC",
+  "MCH",
+  "CD",
+  "L/S",
+];
 
 function HealthPage() {
   const { statusFor, reportFor, filters, resetFilters, shiftFor, role } = useApp();
@@ -74,8 +93,18 @@ function HealthPage() {
         const cov = shiftCoverage(shift);
         const down = SERVICES.filter((s) => shift.services[s] === false);
         const ps = patientStatsById[f.id];
-        const bill = facilityBillingToday[f.id];
-        return { f, st: statusFor(f.id), r: reportFor(f.id), shift, cov, down, ps, bill };
+        const bill = billingFor(f.id);
+        return {
+          f,
+          st: statusFor(f.id),
+          r: reportFor(f.id),
+          shift,
+          cov,
+          down,
+          ps,
+          bill,
+          staffCount: (staffByFacility[f.id] ?? []).length,
+        };
       }),
     [list, shiftKey, statusFor, reportFor, shiftFor],
   );
@@ -84,8 +113,11 @@ function HealthPage() {
     rows,
     {
       name: (x) => x.f.name,
-      type: (x) => ["DHQ", "WCH", "RHC", "BHU"].indexOf(x.f.healthType!),
+      type: (x) => (x.f.healthType ? HEALTH_CATEGORY_ORDER.indexOf(x.f.healthType) : 99),
+      subDivision: (x) => x.f.subDivision ?? "",
       tehsil: (x) => x.f.tehsil,
+      working: (x) => (x.f.operational ? 0 : 1),
+      roster: (x) => x.staffCount,
       coverage: (x) => x.cov.covered / Math.max(1, x.cov.required),
       opd: (x) => x.shift.opd ?? -1,
       beds: (x) => x.shift.bedsAvailable,
@@ -122,8 +154,21 @@ function HealthPage() {
       sorted.map((x) => ({
         Facility: x.f.name,
         Code: x.f.code,
-        Type: x.f.typeLabel,
+        Category: x.f.healthType ?? "Not stated",
+        "Category name": x.f.typeLabel,
+        "Sub-division": x.f.subDivision ?? "",
         Tehsil: x.f.tehsil,
+        "Union council": x.f.unionCouncil ?? "",
+        "Register status": x.f.operational ? "Functional" : "Non-functional",
+        "Named staff on HR return": x.staffCount,
+        "Closure cause": x.f.healthSource?.closureCause ?? "",
+        "Closure reason": x.f.healthSource?.reason ?? "",
+        "Doctors sanctioned": x.f.healthSource?.doctorsSanctioned ?? "",
+        "Doctors filled": x.f.healthSource?.doctorsFilled ?? "",
+        "Paramedics sanctioned": x.f.healthSource?.paramedicsSanctioned ?? "",
+        "Paramedics filled": x.f.healthSource?.paramedicsFilled ?? "",
+        "Support staff sanctioned": x.f.healthSource?.supportSanctioned ?? "",
+        "Support staff filled": x.f.healthSource?.supportFilled ?? "",
         Shift: x.shift.id,
         "On site": x.cov.covered,
         Required: x.cov.required,
@@ -240,10 +285,19 @@ function HealthPage() {
                       Facility
                     </SortTh>
                     <SortTh id="type" active={key} dir={dir} onSort={toggle}>
-                      Type
+                      Category
+                    </SortTh>
+                    <SortTh id="subDivision" active={key} dir={dir} onSort={toggle}>
+                      Sub-division
                     </SortTh>
                     <SortTh id="tehsil" active={key} dir={dir} onSort={toggle}>
-                      Tehsil
+                      Tehsil · union council
+                    </SortTh>
+                    <SortTh id="working" active={key} dir={dir} onSort={toggle}>
+                      Register status
+                    </SortTh>
+                    <SortTh id="roster" active={key} dir={dir} onSort={toggle} num>
+                      Named staff
                     </SortTh>
                     <SortTh id="coverage" active={key} dir={dir} onSort={toggle} num>
                       Shift coverage
@@ -272,7 +326,7 @@ function HealthPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pageRows.map(({ f, st, shift, cov, down, ps, bill }) => (
+                  {pageRows.map(({ f, st, shift, cov, down, ps, bill, staffCount }) => (
                     <tr key={f.id}>
                       <td data-label="Facility">
                         <Link
@@ -286,8 +340,37 @@ function HealthPage() {
                           <Code className="text-xs text-ink-muted">{f.code}</Code>
                         </span>
                       </td>
-                      <td data-label="Type">{f.healthType}</td>
-                      <td data-label="Tehsil">{f.tehsil}</td>
+                      <td data-label="Category">
+                        {f.healthType ?? "Not stated"}
+                        <span className="block text-xs text-ink-muted">{f.typeLabel}</span>
+                      </td>
+                      <td data-label="Sub-division">{f.subDivision ?? "—"}</td>
+                      <td data-label="Tehsil · union council">
+                        {f.tehsil}
+                        <span className="block text-xs text-ink-muted">
+                          {f.unionCouncil ?? "Union council not stated"}
+                        </span>
+                      </td>
+                      <td data-label="Register status">
+                        {f.operational ? (
+                          <Pill tone="verified">Functional</Pill>
+                        ) : (
+                          <>
+                            <Pill tone="problem">
+                              Non-functional
+                              {f.healthSource?.closureCause === "Security" ? " (security)" : ""}
+                            </Pill>
+                            {f.healthSource?.reason && (
+                              <span className="block text-xs text-ink-muted">
+                                {f.healthSource.reason}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </td>
+                      <td data-label="Named staff" className="num">
+                        {staffCount || <span className="text-ink-muted">No HR return</span>}
+                      </td>
                       <td
                         data-label="Shift coverage"
                         className={cn(

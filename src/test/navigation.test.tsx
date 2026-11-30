@@ -8,7 +8,7 @@ import {
 } from "@/components/dcms/navigation";
 import { WorkspaceBreadcrumbs } from "@/components/dcms/workspace-breadcrumbs";
 import { AppStateProvider, useApp, type RoleId } from "@/lib/app-state";
-import { facilityById } from "@/data/mock";
+import { facilityById, DEMO_HEALTH } from "@/data/mock";
 
 const location = vi.hoisted(() => ({ pathname: "/", search: {} as Record<string, unknown> }));
 vi.mock("@tanstack/react-router", () => ({
@@ -44,7 +44,7 @@ describe("Navigation context and record deep links", () => {
   afterEach(cleanup);
   it("recognizes every primary section and record without matching unrelated paths", () => {
     for (const item of PRIMARY_NAV) expect(sectionForPath(item.to)?.label).toBe(item.label);
-    expect(sectionForPath("/health/HF201")?.to).toBe("/health");
+    expect(sectionForPath(`/health/${DEMO_HEALTH.district}`)?.to).toBe("/health");
     expect(sectionForPath("/staff/")?.to).toBe("/staff");
     expect(sectionForPath("/healthcare")).toBeUndefined();
   });
@@ -58,7 +58,7 @@ describe("Navigation context and record deep links", () => {
     expect(schoolRecordSearch({ section: "patients" })).toEqual({});
   });
   it("links to real parents and names the current facility", () => {
-    location.pathname = "/health/HF201";
+    location.pathname = `/health/${DEMO_HEALTH.district}`;
     render(
       <AppStateProvider>
         <ScopedBreadcrumb />
@@ -69,7 +69,10 @@ describe("Navigation context and record deep links", () => {
       "href",
       "/health",
     );
-    expect(screen.getByText(facilityById["HF201"]!.name)).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText(facilityById[DEMO_HEALTH.district]!.name)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
   it("names staff subviews and does not expose out-of-scope facility names", () => {
     location.pathname = "/staff";
@@ -81,7 +84,7 @@ describe("Navigation context and record deep links", () => {
     );
     expect(screen.getByText("Posts and vacancies")).toHaveAttribute("aria-current", "page");
     view.unmount();
-    location.pathname = "/health/HF201";
+    location.pathname = `/health/${DEMO_HEALTH.district}`;
     location.search = {};
     render(
       <AppStateProvider>
@@ -89,7 +92,7 @@ describe("Navigation context and record deep links", () => {
       </AppStateProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Switch scope" }));
-    expect(screen.queryByText(facilityById["HF201"]!.name)).not.toBeInTheDocument();
+    expect(screen.queryByText(facilityById[DEMO_HEALTH.district]!.name)).not.toBeInTheDocument();
     expect(screen.getByText("Record unavailable")).toBeInTheDocument();
   });
 });

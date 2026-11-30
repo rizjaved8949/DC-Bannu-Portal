@@ -8,6 +8,7 @@ import {
   staffByFacility,
   codedSmsBudget,
   DEMO_SCHOOLS,
+  DEMO_HEALTH,
 } from "@/data/mock";
 
 const schoolId = DEMO_SCHOOLS.fieldExample;
@@ -18,7 +19,7 @@ function day() {
   return record;
 }
 const complaint: ComplaintInput = {
-  facilityIds: [DEMO_SCHOOLS.complaintA, "HF207"],
+  facilityIds: [DEMO_SCHOOLS.complaintA, DEMO_HEALTH.sms],
   title: "پانی کی فراہمی کا مسئلہ",
   description:
     "Inspect the drinking water supply at both institutions and confirm repairs with the school and hospital heads.",
@@ -52,7 +53,7 @@ describe("SMS fallback and automatic admin intake", () => {
   });
   it("carries full hospital handover text and equipment data in multipart SMS", () => {
     const { result } = renderHook(useApp, { wrapper: AppStateProvider });
-    const shift = structuredClone(shiftsByFacility["HF203"]!.M);
+    const shift = structuredClone(shiftsByFacility[DEMO_HEALTH.tehsil]!.M);
     shift.handover.faults = [
       "آکسیجن کی فراہمی بند ہے",
       "Generator requires inspection | restore backup",
@@ -62,7 +63,7 @@ describe("SMS fallback and automatic admin intake", () => {
     shift.bedsAvailable = 2;
     act(() =>
       result.current.submitReport({
-        facilityId: "HF203",
+        facilityId: DEMO_HEALTH.tehsil,
         connection: "sms",
         shift,
         equipmentOk: false,
@@ -75,9 +76,9 @@ describe("SMS fallback and automatic admin intake", () => {
     expect(result.current.smsEntries[0]!.segments).toBeGreaterThan(1);
     act(() => result.current.setRole("deo-m"));
     act(() => vi.advanceTimersByTime(1800));
-    expect(result.current.shiftFor("HF203", "M")?.handover).toEqual(shift.handover);
-    expect(result.current.facilityFor("HF203")?.equipment.ok).toBe(false);
-    expect(result.current.shiftFor("HF203", "M")?.opd).toBe(143);
+    expect(result.current.shiftFor(DEMO_HEALTH.tehsil, "M")?.handover).toEqual(shift.handover);
+    expect(result.current.facilityFor(DEMO_HEALTH.tehsil)?.equipment.ok).toBe(false);
+    expect(result.current.shiftFor(DEMO_HEALTH.tehsil, "M")?.opd).toBe(143);
   });
   it("creates a multi-institution admin complaint only after the complete SMS is validated", () => {
     const { result } = renderHook(useApp, { wrapper: AppStateProvider });

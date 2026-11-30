@@ -3,8 +3,10 @@ import {
   facilityById,
   TODAY,
   TEHSILS,
+  SUB_DIVISIONS,
   type Report,
   type Tehsil,
+  type SubDivision,
   type ReviewItem,
   type SchoolDay,
   type Shift,
@@ -122,11 +124,24 @@ export interface SubmissionData {
 export interface StoredWorkspace {
   smsEntries: SmsEntry[];
   complaints: Complaint[];
-  version: 3;
+  version: 4;
   referenceDate: string;
-  roleId: "dc" | "deo-m" | "deo-f" | "dho-m" | "dho-f" | "ac-domel-m" | "ac-domel-f";
+  /** Same ids as ROLE_IDS in app-state; repeated here to keep this module standalone. */
+  roleId:
+    | "dc"
+    | "deo-m"
+    | "deo-f"
+    | "dho-m"
+    | "dho-f"
+    | "ac-miranshah-m"
+    | "ac-miranshah-f"
+    | "ac-mirali-m"
+    | "ac-mirali-f"
+    | "ac-razmak-m"
+    | "ac-razmak-f";
   filters: {
     department: "All" | "Education" | "Health";
+    subDivision: "All" | SubDivision;
     tehsil: "All" | Tehsil;
     dateRange: "today" | "yesterday" | "7d" | "month";
     shift: "All" | "Morning" | "Evening" | "Night";
@@ -173,11 +188,24 @@ const workspace = z.object({
     .max(1500)
     .default([]),
   complaints: z.array(complaintSchema).max(1000).default(baseComplaints),
-  version: z.literal(3),
+  version: z.literal(4),
   referenceDate: z.literal(TODAY),
-  roleId: z.enum(["dc", "deo-m", "deo-f", "dho-m", "dho-f", "ac-domel-m", "ac-domel-f"]),
+  roleId: z.enum([
+    "dc",
+    "deo-m",
+    "deo-f",
+    "dho-m",
+    "dho-f",
+    "ac-miranshah-m",
+    "ac-miranshah-f",
+    "ac-mirali-m",
+    "ac-mirali-f",
+    "ac-razmak-m",
+    "ac-razmak-f",
+  ]),
   filters: z.object({
     department: z.enum(["All", "Education", "Health"]),
+    subDivision: z.enum(["All", ...SUB_DIVISIONS]),
     tehsil: z.enum(["All", ...TEHSILS]),
     dateRange: z.enum(["today", "yesterday", "7d", "month"]),
     shift: z.enum(["All", "Morning", "Evening", "Night"]),
