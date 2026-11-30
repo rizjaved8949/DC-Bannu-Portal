@@ -10,6 +10,7 @@ Run:  python -I scripts/build_forms_manual.py
 """
 
 import re
+import sys
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -31,7 +32,9 @@ from reportlab.platypus import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "docs" / "NWD_Connect_Data_Entry_Forms.pdf"
+OUT_DIR = ROOT / "Final Docs"
+OUT = OUT_DIR / "NWD Connect - Data Entry Forms and Field Manual.pdf"
+OUT_DOCX = OUT_DIR / "NWD Connect - Data Entry Forms and Field Manual.docx"
 
 TITLE = "NWD Connect - Data Entry Forms and Field Manual"
 SUBTITLE = "District North Waziristan - Education and Public Health monitoring"
@@ -91,7 +94,17 @@ S = {
 }
 
 
+# Every block laid out, in document order, so scripts/forms_docx.py can replay the
+# same manual into Word. One content change then lands in both files or in neither.
+TRACE = []
+
+
+def trace(kind, **data):
+    TRACE.append({"kind": kind, **data})
+
+
 def P(text, s="body"):
+    trace("para", text=text, style=s)
     return Paragraph(text, S[s])
 
 
@@ -104,6 +117,14 @@ def bullets(items, s="body"):
 # --------------------------------------------------------------------------- #
 def info_table(rows, widths, header=True, align_right=()):
     """A plain reference table: header band, hairline grid."""
+    trace(
+        "info_table",
+        data={
+            "rows": [[cell if isinstance(cell, str) else cell.text for cell in row] for row in rows],
+            "header": header,
+            "widths": widths,
+        },
+    )
     data = []
     for i, row in enumerate(rows):
         cells = []
@@ -135,6 +156,7 @@ def info_table(rows, widths, header=True, align_right=()):
 
 def field_rows(fields):
     """[(field, rule)] -> a three-column form: field, how to enter, blank box."""
+    trace("field_rows", data={"fields": list(fields)})
     data = [
         [
             Paragraph("Field", S["th"]),
@@ -178,6 +200,10 @@ def field_rows(fields):
 
 def grid_form(headers, rows=8, widths=None, note=None):
     """A repeating-row sheet: one header row then blank lines to write on."""
+    trace(
+        "grid",
+        data={"headers": list(headers), "rows": rows, "widths": widths, "note": note},
+    )
     widths = widths or [CONTENT_W / len(headers)] * len(headers)
     data = [[Paragraph(h, S["th"]) for h in headers]]
     for _ in range(rows):
@@ -226,6 +252,7 @@ def tick_row(label, options, per_line=None):
 
 def text_block(label, height=22 * mm):
     """A labelled area to write a few lines in."""
+    trace("text_block", data={"label": label, "height_pt": height})
     t = Table(
         [[Paragraph(label, S["cellm"])], [Paragraph("", S["cell"])]],
         colWidths=[CONTENT_W],
@@ -247,6 +274,15 @@ def text_block(label, height=22 * mm):
 
 def checklist(items, options, extra_cols, compact=False, label="Item"):
     """One row per item: the item, a tick box per option, then columns to fill."""
+    trace(
+        "checklist",
+        data={
+            "items": list(items),
+            "options": list(options),
+            "extra": list(extra_cols),
+            "label": label,
+        },
+    )
     headers = [label] + list(options) + list(extra_cols)
     widths = [0.30 * CONTENT_W]
     widths += [0.11 * CONTENT_W] * len(options)
@@ -278,6 +314,7 @@ def checklist(items, options, extra_cols, compact=False, label="Item"):
 
 
 def signature_block(roles, width=None):
+    trace("signature", data={"roles": list(roles)})
     width = width or CONTENT_W
     data = [[Paragraph(r, S["cellm"]) for r in roles], [Paragraph("", S["cell"]) for _ in roles]]
     t = Table(data, colWidths=[width / len(roles)] * len(roles), rowHeights=[12, 34])
@@ -302,6 +339,7 @@ def slip(spec):
     `spec["lines"]` is a list of rows; each row is a list of (label, weight)
     pairs that share the width of the card.
     """
+    trace("slip", spec=spec)
     rows = []
     styles = []
     width = CONTENT_W
@@ -384,6 +422,10 @@ def slip(spec):
 
 def form_header(code, name, who, when, screen, width=None):
     """The identification band at the top of every form."""
+    trace(
+        "form_header",
+        data={"code": code, "name": name, "who": who, "when": when, "screen": screen},
+    )
     width = width or CONTENT_W
     meta = [
         [Paragraph("Filled by", S["th"]), Paragraph(who, S["cell"])],
@@ -439,6 +481,17 @@ def draw_page(canvas, doc):
     )
     canvas.drawRightString(width - MARGIN, MARGIN - 8 * mm, f"Page {canvas.getPageNumber()}")
     canvas.restoreState()
+
+
+def page_break(story):
+    """A page break in the PDF, and the same break in the Word file."""
+    story.append(PageBreak())
+    trace("page_break")
+
+
+def orientation(story, landscape_on):
+    story.append(NextPageTemplate("landscape" if landscape_on else "body"))
+    trace("orientation", landscape=landscape_on)
 
 
 def build_doc():
@@ -2817,9 +2870,9 @@ def main():
     story = []
     story += cover()
     story.append(NextPageTemplate("body"))
-    story.append(PageBreak())
+    page_break(story)
     story += chapter_who()
-    story.append(PageBreak())
+    page_break(story)
     story += chapter_rules()
 
     sections = [
@@ -2837,8 +2890,8 @@ def main():
         for index, form in enumerate(forms):
             # One page break per form, with the template of the page it opens. The
             # section heading rides on the first form's page rather than taking one.
-            story.append(NextPageTemplate("landscape" if form in LANDSCAPE_FORMS else "body"))
-            story.append(PageBreak())
+            orientation(story, form in LANDSCAPE_FORMS)
+            page_break(story)
             if index == 0:
                 story.append(P(heading.upper(), "section"))
                 story.append(Spacer(1, 4))
@@ -2847,23 +2900,31 @@ def main():
             while flowables and isinstance(flowables[-1], Spacer):
                 flowables.pop()
             story += flowables
-    story.append(NextPageTemplate("body"))
-    story.append(PageBreak())
+    orientation(story, False)
+    page_break(story)
 
     story += chapter_slips()
-    story.append(PageBreak())
+    page_break(story)
 
     story += appendix_sms()
-    story.append(PageBreak())
+    page_break(story)
     story += appendix_lists()
-    story.append(PageBreak())
+    page_break(story)
     story += appendix_index(FORM_INDEX)
-    story.append(PageBreak())
+    page_break(story)
     story += appendix_coverage()
 
+    OUT_DIR.mkdir(exist_ok=True)
     doc.build(story)
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import forms_docx
+
+    blocks = forms_docx.build(TRACE, OUT_DOCX, TITLE, SUBTITLE, VERSION)
     print(
-        f"Wrote {OUT.relative_to(ROOT)} - {len(FORM_INDEX)} forms, "
+        f"Wrote {OUT.relative_to(ROOT)}\n"
+        f"Wrote {OUT_DOCX.relative_to(ROOT)} ({blocks} blocks)\n"
+        f"{len(FORM_INDEX)} forms, {len(SLIPS)} slips, "
         f"{records} record types checked ({derived} derived, the rest on a form)"
     )
 
