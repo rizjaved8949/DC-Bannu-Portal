@@ -57,6 +57,20 @@ python -I scripts/build_forms_manual.py
 The script refuses to build if an interface in `src/data/mock.ts` has no form, so a new
 field cannot reach a screen without a form asking someone to write it down.
 
+## On-premise equipment specification
+
+[`Final Docs/`](Final%20Docs/) also holds the equipment specification behind Option 3 of the
+hosting strategy: what to buy if the district runs NWD Connect on its own hardware, at three
+levels (minimum, mid, advanced), with bills of materials, rack elevations, network and power
+diagrams, a server-room layout, running costs and acceptance tests. Every total is computed
+from the bills of materials rather than typed, and the contents page is built from a first
+layout pass, so the page numbers are the real ones.
+
+```sh
+python -I scripts/spec_figures.py          # redraw the diagrams
+python -I scripts/build_equipment_spec.py  # PDF and Word, into Final Docs/
+```
+
 ## Client presentation walkthrough
 
 The primary screens use normal operational language. The **Workspace controls** button in the top bar contains presentation journeys, the saved outbox, background activity and the environment explanation. Use **Reset presentation** there to restore the starting records before a meeting.

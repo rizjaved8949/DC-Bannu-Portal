@@ -75,17 +75,27 @@ def _cell_text(cell, text, *, bold=False, size=8.5, colour=INK, align=None):
     run.font.color.rgb = colour
 
 
+def _fixed_layout(table):
+    """Word ignores cell widths unless the table layout is fixed."""
+    el = OxmlElement("w:tblLayout")
+    el.set(qn("w:type"), "fixed")
+    table._tbl.tblPr.append(el)
+
+
 def _table(doc, rows, cols, widths=None, total_width=None):
     table = doc.add_table(rows=rows, cols=cols)
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.LEFT
     table.autofit = False
+    _fixed_layout(table)
     if widths:
         total = total_width or TEXT_W
         share = [w / sum(widths) for w in widths]
         for row in table.rows:
             for cell, part in zip(row.cells, share):
                 cell.width = int(total * part)
+        for column, part in zip(table.columns, share):
+            column.width = int(total * part)
     return table
 
 
@@ -222,6 +232,14 @@ def _render_form_header(doc, data, width):
     doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
 
+def _render_image(doc, data, width):
+    """A figure drawn by spec_figures.py, at the same width as in the PDF."""
+    from docx.shared import Emu
+
+    doc.add_picture(data["path"], width=Emu(int(min(data["width_pt"], 540) * 12700)))
+    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+
 def _render_slip(doc, spec, width):
     _heading(doc, f"{spec['code']} · {spec['name']}", 3)
     _para(doc, spec["who"], size=8, colour=MUTED, italic=True, space_after=3)
@@ -246,6 +264,7 @@ def _render_slip(doc, spec, width):
 
 
 RENDERERS = {
+    "image": _render_image,
     "info_table": _render_info_table,
     "field_rows": _render_field_rows,
     "grid": _render_grid,
@@ -306,7 +325,8 @@ def build(trace, path, title, subtitle, version):
                 size, colour, bold = PARA_SIZES.get(style, (9.5, INK, False))
                 _para(doc, block["text"], size=size, colour=colour, bold=bold)
         elif kind in RENDERERS:
-            RENDERERS[kind](doc, block["data"] if kind != "slip" else block["spec"], width)
+            payload = block["spec"] if kind == "slip" else block.get("data", block)
+            RENDERERS[kind](doc, payload, width)
             # A gap after a table, unless the page is about to end anyway - a trailing
             # empty paragraph on a full page spills into a blank one.
             if index + 1 < len(trace) and trace[index + 1]["kind"] not in (
