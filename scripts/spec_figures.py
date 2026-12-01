@@ -1,5 +1,5 @@
 """
-Draw the figures for the on-premise equipment specification.
+Draw the figures for "NWD Connect - Hardware Needed".
 
 Everything is drawn here rather than photographed: a photograph of one vendor's
 server tells a reader nothing about what to buy, while a rack elevation drawn to
@@ -112,39 +112,39 @@ def tiers_overview():
     img, d = _canvas(W, H)
     tiers = [
         (
-            "TIER 1 - MINIMUM",
-            "Pilot or one sub-division",
+            "LEVEL 1 - MINIMUM",
+            "A trial, or one sub-division",
             [
-                "1 server (app + database + files)",
-                "1 NAS for backup, 1 tape drive",
-                "Small UPS, existing office power",
-                "1 internet link",
+                "1 server doing everything",
+                "1 backup box, 1 archive drive",
+                "Small battery backup",
+                "1 internet connection",
             ],
-            "Runs the system. Survives a disk failure.\nDoes not survive a site failure.",
+            "Runs the system.\nStops if the server fails.",
             ACCENT_SOFT,
         ),
         (
-            "TIER 2 - MID",
-            "Whole district, one site",
+            "LEVEL 2 - MID",
+            "The whole district, one building",
             [
-                "3 servers (app, database, storage)",
-                "NAS + LTO-9 tape archive",
-                "Online UPS + generator",
-                "2 internet links, firewall",
+                "4 servers: website, records, files",
+                "Backup box and tape archive",
+                "Battery backup and generator",
+                "2 internet connections, firewall",
             ],
-            "Runs the district. Survives a server,\ndisk or power failure.",
+            "Keeps working when a server,\na disk or the power fails.",
             ACCENT_SOFT,
         ),
         (
-            "TIER 3 - ADVANCED",
-            "District + disaster recovery",
+            "LEVEL 3 - ADVANCED",
+            "The district, with a second building",
             [
-                "6 servers over two sites",
-                "Replicated storage + tape, off-site",
-                "Redundant UPS, generator, solar",
-                "2 links per site, two firewalls",
+                "7 servers across two buildings",
+                "Copies of files and tapes at both",
+                "Battery backup, generator, solar",
+                "2 connections at each building",
             ],
-            "Survives the loss of a whole site.\nNearest thing to the cloud option.",
+            "Keeps working even if one\nbuilding is lost.",
             ACCENT_SOFT,
         ),
     ]
@@ -174,7 +174,7 @@ def tiers_overview():
     _text(
         d,
         (12, 240),
-        "Each tier is a complete, working system. Tier 2 is Tier 1 plus redundancy; Tier 3 is Tier 2 at two sites.",
+        "Each level is a complete, working system. Level 2 adds spare parts of itself; Level 3 adds a second building.",
         size=7.5,
         fill=MUTED,
     )
@@ -214,7 +214,7 @@ def _rack(d, x, y, units, label, filled, width=120, unit_h=7):
 def rack_tier1():
     W, H = 520, 210
     img, d = _canvas(W, H)
-    _text(d, (12, 10), "Figure 2 - Tier 1 (Minimum): one 12U wall cabinet", size=10, bold=True)
+    _text(d, (12, 10), "Figure 1 - Level 1 (Minimum): one wall cabinet", size=10, bold=True)
     _rack(
         d,
         20,
@@ -222,19 +222,19 @@ def rack_tier1():
         12,
         "Office server cabinet",
         [
-            (10, 2, "Server: app + database + files", ACCENT_SOFT),
-            (8, 1, "Shelf: spare drives", BAND),
-            (6, 1, "NAS, 4-bay (backup copy)", ACCENT_SOFT),
-            (4, 1, "Switch, 24-port managed", BAND),
-            (3, 1, "Router / firewall", BAND),
-            (0, 2, "UPS, 3 kVA online", WARN_SOFT),
+            (10, 2, "Server: website, records, files", ACCENT_SOFT),
+            (8, 1, "Shelf: spare disks", BAND),
+            (6, 1, "Backup box", ACCENT_SOFT),
+            (4, 1, "Network switch", BAND),
+            (3, 1, "Firewall", BAND),
+            (0, 2, "Battery backup", WARN_SOFT),
         ],
     )
     notes = [
-        ("What it runs", "The whole system for a pilot: one site, one server, nightly backup to the NAS and weekly to tape."),
-        ("Single points of failure", "The server, the room, the power and the single internet link. Any one of them stops the service."),
-        ("Where it fits", "A 12U wall-mounted cabinet in an existing office. No dedicated server room needed."),
-        ("Upgrade path", "Everything here is re-used in Tier 2: the cabinet becomes the second rack, the NAS becomes the backup target."),
+        ("What it runs", "The whole system for a trial: one building, one server, a copy taken every night."),
+        ("What stops it", "The server, the room, the power or the one internet connection. Any of them stops the system."),
+        ("Where it fits", "A small cabinet on the wall of an existing office. No separate room needed."),
+        ("Moving up", "Everything here is used again at Level 2: the cabinet, the backup box and the battery backup."),
     ]
     y = 44
     for title, body in notes:
@@ -247,7 +247,7 @@ def rack_tier1():
 def rack_tier2():
     W, H = 520, 265
     img, d = _canvas(W, H)
-    _text(d, (12, 10), "Figure 3 - Tier 2 (Mid): one 30U rack, single site", size=10, bold=True)
+    _text(d, (12, 10), "Figure 2 - Level 2 (Mid): one cabinet, one building", size=10, bold=True)
     _rack(
         d,
         20,
@@ -255,24 +255,24 @@ def rack_tier2():
         30,
         "Main rack",
         [
-            (27, 2, "App server 1", ACCENT_SOFT),
-            (25, 2, "App server 2", ACCENT_SOFT),
-            (22, 2, "Database server", ACCENT_SOFT),
-            (18, 3, "Storage server, 12-bay", ACCENT_SOFT),
-            (16, 1, "NAS, backup target", BAND),
-            (13, 2, "LTO-9 tape drive", WARN_SOFT),
-            (11, 1, "Switch 24-port + 10G", BAND),
+            (27, 2, "Website server 1", ACCENT_SOFT),
+            (25, 2, "Website server 2", ACCENT_SOFT),
+            (22, 2, "Records server", ACCENT_SOFT),
+            (18, 3, "Files server, 12 disk slots", ACCENT_SOFT),
+            (16, 1, "Backup box", BAND),
+            (13, 2, "Tape drive", WARN_SOFT),
+            (11, 1, "Network switch", BAND),
             (10, 1, "Firewall", BAND),
             (8, 1, "Patch panel", BAND),
-            (3, 3, "UPS, 6-10 kVA online", WARN_SOFT),
-            (0, 2, "Battery extension", WARN_SOFT),
+            (3, 3, "Battery backup", WARN_SOFT),
+            (0, 2, "Extra batteries", WARN_SOFT),
         ],
     )
     notes = [
-        ("What it runs", "The whole district: 790 institutions, every file kept, tape archive held locally and a copy off-site."),
-        ("What it survives", "One server failing, one or two disks failing, a power cut of several hours, and a wrong deletion (tape is write-once)."),
-        ("What it does not survive", "Fire, flood or a long security incident at the site. For that, Tier 3."),
-        ("Outside the rack", "Generator with automatic changeover, two air conditioners, fire extinguisher, CCTV and door access on the room."),
+        ("What it runs", "All 790 schools and health facilities, every file kept, with a set of tapes in another building."),
+        ("What keeps working", "One server failing, one or two disks failing, and a power cut of several hours."),
+        ("What it cannot survive", "Fire or flood in the building. For that, Level 3."),
+        ("Outside the cabinet", "Generator, two air conditioners, fire extinguisher, cameras and a lock on the door."),
     ]
     y = 44
     for title, body in notes:
@@ -286,24 +286,24 @@ def rack_tier3():
     W, H = 520, 250
     img, d = _canvas(W, H)
     _text(
-        d, (12, 10), "Figure 4 - Tier 3 (Advanced): two sites, each able to run alone", size=10, bold=True
+        d, (12, 10), "Figure 3 - Level 3 (Advanced): two buildings, each able to run alone", size=10, bold=True
     )
     _rack(
         d,
         20,
         48,
         26,
-        "Site A - district headquarters",
+        "Building A - district headquarters",
         [
-            (23, 2, "App server 1", ACCENT_SOFT),
-            (21, 2, "App server 2", ACCENT_SOFT),
-            (18, 2, "Database primary", ACCENT_SOFT),
-            (14, 3, "Storage server, 24-bay", ACCENT_SOFT),
-            (12, 2, "LTO-9 tape drive", WARN_SOFT),
-            (10, 1, "Core switch", BAND),
-            (9, 1, "Firewall (HA pair, 1 of 2)", BAND),
-            (4, 3, "UPS A, 10 kVA online", WARN_SOFT),
-            (0, 3, "UPS B, 10 kVA online", WARN_SOFT),
+            (23, 2, "Website server 1", ACCENT_SOFT),
+            (21, 2, "Website server 2", ACCENT_SOFT),
+            (18, 2, "Records server", ACCENT_SOFT),
+            (14, 3, "Files server, 24 disk slots", ACCENT_SOFT),
+            (12, 2, "Tape drive", WARN_SOFT),
+            (10, 1, "Network switch", BAND),
+            (9, 1, "Firewall, 1 of 2", BAND),
+            (4, 3, "Battery backup 1", WARN_SOFT),
+            (0, 3, "Battery backup 2", WARN_SOFT),
         ],
         width=130,
     )
@@ -312,26 +312,26 @@ def rack_tier3():
         190,
         48,
         26,
-        "Site B - second building",
+        "Building B",
         [
-            (23, 2, "App server 3", ACCENT_SOFT),
-            (20, 2, "Database replica", ACCENT_SOFT),
-            (16, 3, "Storage replica, 24-bay", ACCENT_SOFT),
-            (14, 2, "LTO-9 tape drive (2nd copy)", WARN_SOFT),
-            (12, 1, "Switch", BAND),
-            (11, 1, "Firewall (HA pair, 2 of 2)", BAND),
-            (4, 3, "UPS, 10 kVA online", WARN_SOFT),
+            (23, 2, "Website server 3", ACCENT_SOFT),
+            (20, 2, "Records server, copy", ACCENT_SOFT),
+            (16, 3, "Files server, copy", ACCENT_SOFT),
+            (14, 2, "Tape drive, second copy", WARN_SOFT),
+            (12, 1, "Network switch", BAND),
+            (11, 1, "Firewall, 2 of 2", BAND),
+            (4, 3, "Battery backup", WARN_SOFT),
         ],
         width=130,
     )
     _arrow(d, (152, 152), (186, 152), colour=ACCENT, width=1)
     _arrow(d, (186, 164), (152, 164), colour=ACCENT, width=1)
-    _text(d, (169, 136), "replication", size=7, bold=True, fill=ACCENT, anchor="ma")
+    _text(d, (169, 136), "live copy", size=7, bold=True, fill=ACCENT, anchor="ma")
     notes = [
-        ("What it adds", "A second site that holds a live copy. If the first site is lost, the second carries the district."),
-        ("Link between sites", "A dedicated fibre link, or a VPN over two separate internet providers."),
-        ("Tape", "Two copies as before, but written at different sites, so one fire cannot reach both."),
-        ("Honest caveat", "This is the most expensive option in the hosting strategy and still needs trained staff on duty."),
+        ("What it adds", "A second building holding a working copy. If the first is lost, the second carries the district."),
+        ("Link between them", "A dedicated line, or a protected connection over two different internet companies."),
+        ("Tapes", "Two copies as before, but written in different buildings, so one fire cannot reach both."),
+        ("Worth knowing", "Two buildings mean two of nearly everything, and trained people able to reach each one."),
     ]
     y = 48
     for title, body in notes:
@@ -347,7 +347,7 @@ def rack_tier3():
 def network_diagram():
     W, H = 520, 270
     img, d = _canvas(W, H)
-    _text(d, (12, 10), "Figure 5 - How the network is put together", size=10, bold=True)
+    _text(d, (12, 10), "Figure 4 - How it is joined together", size=10, bold=True)
 
     _box(d, (14, 40, 110, 76), fill=BAND)
     _text(d, (22, 48), "Institutions", size=8.5, bold=True)
@@ -359,22 +359,22 @@ def network_diagram():
 
     _box(d, (140, 56, 230, 116), fill=WARN_SOFT)
     _text(d, (148, 64), "Two internet links", size=8.5, bold=True)
-    _text(d, (148, 78), "Link 1: fibre, primary", size=7.2, fill=MUTED)
-    _text(d, (148, 90), "Link 2: other provider", size=7.2, fill=MUTED)
-    _text(d, (148, 102), "automatic failover", size=7.2, fill=MUTED)
+    _text(d, (148, 78), "Main connection", size=7.2, fill=MUTED)
+    _text(d, (148, 90), "Second company", size=7.2, fill=MUTED)
+    _text(d, (148, 102), "takes over by itself", size=7.2, fill=MUTED)
 
     _box(d, (258, 68, 338, 104), fill=WHITE, outline=INK)
     _text(d, (266, 76), "Firewall", size=8.5, bold=True)
-    _text(d, (266, 89), "only 443 open", size=7.2, fill=MUTED)
+    _text(d, (266, 89), "the only way in", size=7.2, fill=MUTED)
 
     _box(d, (366, 68, 446, 104), fill=WHITE, outline=INK)
     _text(d, (374, 76), "Core switch", size=8.5, bold=True)
-    _text(d, (374, 89), "24-port + 10G", size=7.2, fill=MUTED)
+    _text(d, (374, 89), "joins the servers", size=7.2, fill=MUTED)
 
     servers = [
-        ("App servers", 150),
-        ("Database + replica", 182),
-        ("Storage server", 214),
+        ("Website servers", 150),
+        ("Records server", 182),
+        ("Files server", 214),
         ("Tape drive", 246),
     ]
     for label, y in servers:
@@ -390,11 +390,11 @@ def network_diagram():
     _box(d, (14, 150, 230, 256), fill=BAND, outline=HAIR)
     _text(d, (24, 158), "Rules that keep it safe", size=8.5, bold=True)
     rules = [
-        "Only the firewall faces the internet; servers sit on a private network.",
-        "Administrators reach the servers over VPN, never directly.",
-        "Separate network for CCTV and door access.",
-        "Every switch port in the rack is labelled and patched to a panel.",
-        "Spare switch on the shelf: a failed switch stops everything.",
+        "Only the firewall faces the internet; the servers sit behind it.",
+        "Administrators connect through a protected link, never directly.",
+        "Cameras and the door lock sit on their own separate network.",
+        "Every lead is labelled at both ends.",
+        "A spare switch on the shelf: a failed switch stops everything.",
     ]
     y = 174
     for rule in rules:
@@ -409,14 +409,14 @@ def network_diagram():
 def power_chain():
     W, H = 520, 240
     img, d = _canvas(W, H)
-    _text(d, (12, 10), "Figure 6 - The power chain, and where it breaks", size=10, bold=True)
+    _text(d, (12, 10), "Figure 5 - Power", size=10, bold=True)
 
     stages = [
-        ("Grid supply", "WAPDA / TESCO feeder", BAND, 14),
+        ("Mains supply", "the grid", BAND, 14),
         ("Voltage stabiliser", "protects against swings", BAND, 116),
-        ("Automatic changeover", "grid or generator", WARN_SOFT, 218),
-        ("Online UPS", "rides through the gap", WARN_SOFT, 320),
-        ("The rack", "servers, storage, network", ACCENT_SOFT, 422),
+        ("Changeover switch", "mains or generator", WARN_SOFT, 218),
+        ("Battery backup", "covers the gap", WARN_SOFT, 320),
+        ("The cabinet", "servers and network", ACCENT_SOFT, 422),
     ]
     for title, sub, fill, x in stages:
         _box(d, (x, 44, x + 84, 94), fill=fill)
@@ -427,7 +427,7 @@ def power_chain():
 
     _box(d, (218, 120, 302, 166), fill=WHITE, outline=INK)
     _text(d, (226, 128), "Generator", size=8.2, bold=True)
-    _wrapped(d, (226, 142), "15-20 kVA diesel, starts on its own", size=7.2, width_px=68)
+    _wrapped(d, (226, 142), "diesel, starts on its own", size=7.2, width_px=68)
     _arrow(d, (260, 118), (260, 96))
 
     _box(d, (116, 120, 200, 166), fill=WHITE, outline=HAIR)
@@ -440,9 +440,9 @@ def power_chain():
     _wrapped(
         d,
         (24, 204),
-        "The UPS covers minutes, not hours: it exists to keep the servers alive until the generator takes the load, and to shut them down cleanly if it does not. "
-        "The generator is what actually carries a long load-shedding spell, and it needs fuel in the tank, a service every few hundred hours and somebody who notices when it fails to start. "
-        "This chain, not the servers, is what most often takes a district system offline.",
+        "The battery backup covers minutes, not hours. Its job is to keep the equipment alive until the generator starts, and to shut it down safely if the generator does not. "
+        "The generator is what carries a long power cut, and it needs fuel in the tank. "
+        "This chain, not the servers, is what most often takes a district system off the air.",
         size=7.6,
         width_px=466,
     )
@@ -455,14 +455,14 @@ def power_chain():
 def room_layout():
     W, H = 520, 250
     img, d = _canvas(W, H)
-    _text(d, (12, 10), "Figure 7 - A server room that works (about 4 x 3 metres)", size=10, bold=True)
+    _text(d, (12, 10), "Figure 6 - The room (about 4 x 3 metres)", size=10, bold=True)
 
     _box(d, (30, 40, 330, 215), fill=WHITE, outline=INK, width=1)
     _text(d, (34, 222), "4.0 m", size=7.5, fill=MUTED)
     _text(d, (16, 120), "3.0 m", size=7.5, fill=MUTED)
 
     _box(d, (60, 70, 110, 150), fill=ACCENT_SOFT)
-    _text(d, (66, 100), "Rack", size=8.5, bold=True)
+    _text(d, (66, 100), "Cabinet", size=8.5, bold=True)
     _text(d, (66, 114), "front", size=7, fill=MUTED)
 
     d.line([int(130 * SCALE), int(70 * SCALE), int(130 * SCALE), int(150 * SCALE)], fill=HAIR, width=SCALE)
@@ -474,7 +474,7 @@ def room_layout():
     _text(d, (256, 100), "AC 2 (standby)", size=7.6, bold=True)
 
     _box(d, (250, 140, 320, 166), fill=WARN_SOFT)
-    _text(d, (256, 148), "UPS + batteries", size=7.6, bold=True)
+    _text(d, (256, 148), "Battery backup", size=7.6, bold=True)
 
     _box(d, (60, 170, 150, 196), fill=BAND)
     _text(d, (66, 178), "Workbench, spares", size=7.6, bold=True)
@@ -484,12 +484,12 @@ def room_layout():
 
     checks = [
         "Concrete floor, no carpet, no window to the outside",
-        "Door with a lock and an access record; no through traffic",
-        "Two air conditioners, alternating weekly, each able to carry the load",
-        "CO2 or clean-agent extinguisher at the door, serviced yearly",
-        "Smoke detector and a temperature alarm that reaches a phone",
-        "Separate earthing for the rack; no water pipe overhead",
-        "Cable entry sealed; no storage of paper or fuel in the room",
+        "A door with a lock, and no one passing through the room",
+        "Two air conditioners, each able to cool the room on its own",
+        "A fire extinguisher at the door",
+        "A smoke detector, and a heat alarm that calls a phone",
+        "Earthing for the cabinet; no water pipes overhead",
+        "No paper or fuel stored in the room",
     ]
     _text(d, (352, 40), "Room checklist", size=9, bold=True, fill=ACCENT)
     y = 58

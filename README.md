@@ -57,18 +57,16 @@ python -I scripts/build_forms_manual.py
 The script refuses to build if an interface in `src/data/mock.ts` has no form, so a new
 field cannot reach a screen without a form asking someone to write it down.
 
-## On-premise equipment specification
+## Hardware needed to run it locally
 
-[`Final Docs/`](Final%20Docs/) also holds the equipment specification behind Option 3 of the
-hosting strategy: what to buy if the district runs NWD Connect on its own hardware, at three
-levels (minimum, mid, advanced), with bills of materials, rack elevations, network and power
-diagrams, a server-room layout, running costs and acceptance tests. Every total is computed
-from the bills of materials rather than typed, and the contents page is built from a first
-layout pass, so the page numbers are the real ones.
+[`Final Docs/`](Final%20Docs/) also holds a plain list of the equipment needed to run NWD
+Connect on the district's own machines, at three levels: minimum, mid and advanced. It gives
+each item, what it does and how many, with drawings of the cabinet, the network, the power
+and the room. Regenerate it with:
 
 ```sh
-python -I scripts/spec_figures.py          # redraw the diagrams
-python -I scripts/build_equipment_spec.py  # PDF and Word, into Final Docs/
+python -I scripts/spec_figures.py        # redraw the diagrams
+python -I scripts/build_hardware_list.py # PDF and Word, into Final Docs/
 ```
 
 ## Client presentation walkthrough
