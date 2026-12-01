@@ -199,7 +199,27 @@ def _rack(d, x, y, units, label, filled, width=120, unit_h=7):
     _box(d, (x, y - 4, x + width, y + len(filled) * (row_h + gap) + 4), fill=WHITE, outline=INK)
     for _start_u, h_u, text, colour in filled:
         _box(d, (x + 4, top + 2, x + width - 4, top + row_h), fill=colour, outline=LINE)
-        _text(d, (x + 9, top + row_h / 2 + 1), f"{text}  ({h_u}U)", size=6.8, bold=True, anchor="lm")
+        # Shrink the label until it fits inside its box, and drop the U size last
+        # of all: a label that runs over the cabinet border reads as a mistake.
+        room = (width - 8 - 10) * SCALE
+        # Not "label": that is the cabinet's own title, and shadowing it renames the rack.
+        for candidate in (f"{text}  ({h_u}U)", text):
+            for size in (6.8, 6.4, 6.0, 5.6, 5.2):
+                if d.textlength(candidate, font=_font(size, True)) <= room:
+                    _text(
+                        d,
+                        (x + 9, top + row_h / 2 + 1),
+                        candidate,
+                        size=size,
+                        bold=True,
+                        anchor="lm",
+                    )
+                    break
+            else:
+                continue
+            break
+        else:
+            _text(d, (x + 9, top + row_h / 2 + 1), text, size=5.2, bold=True, anchor="lm")
         top += row_h + gap
     _text(d, (x, y - 18), label, size=9, bold=True, fill=ACCENT)
     _text(
