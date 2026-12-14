@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "note": "Read-only source snapshots. No simulated personnel or attendance is eligible for production import.",
+  "totals": {
+    "schools": 950,
+    "schoolBoys": 472,
+    "schoolGirls": 478,
+    "schoolsFunctional": 870,
+    "healthFacilities": 330,
+    "healthFunctional": 247,
+    "healthStaff": 1871,
+    "healthStaffUnmatched": 236
+  },
+  "files": [
+    {
+      "path": "New Data/NWTD HEALTH FACILITY LIST FUNCATIONAL AND NON-FUNCTIONAL AND SUB DIVIATION.xlsx",
+      "bytes": 136333,
+      "sha256": "18c4aafdf7684a68ffb130290f8ad9c7a5a56a38ae0279ca252f9a2ccf6e44fc"
+    },
+    {
+      "path": "New Data/Pattern for Schools Data-DEO(M)-NW-28.11.2026-FNL.xlsx",
+      "bytes": 201463,
+      "sha256": "44c23bcbe8ee0e7b7ce821bfece887dc030212c41527af98c150386eddc3d9c5"
+    },
+    {
+      "path": "New Data/Sub Division Miranshah (Miranshah-Ghulam Khan- Datta Khel HR Data).xlsx",
+      "bytes": 38503,
+      "sha256": "31061db4309386bad4e28f65fb24d83dee0327cd36bc371035f6b38a7898135a"
+    },
+    {
+      "path": "New Data/Sub-Division Mirali Helath Facility Wise.xlsx",
+      "bytes": 70650,
+      "sha256": "48c364a863f209573d4dcbda090010c8f595ae7d9ac5418b3a207a23c9ee41fc"
+    },
+    {
+      "path": "New Data/Sub-division Razmak (Tehsil Razmak, Garuim, and Dossali) (1).xlsx",
+      "bytes": 23354,
+      "sha256": "8da50d4e9e1c63855735452cd6527b27e99501c9ff958410ddcc88b703aa485c"
+    },
+    {
+      "path": "Schools data/Coordinates File From IMU (1).xlsx",
+      "bytes": 47431,
+      "sha256": "2edfffb836a4f94b330528658316e5ce3991caa080655047710db09da846d022"
+    },
+    {
+      "path": "Schools data/NON - FUNCTIONAL & COLSED FEMALE SCHOOLS NORTH WAZIRISTAN.xlsx",
+      "bytes": 17488,
+      "sha256": "f4b9ab299d3877707e1bf1fff65fa6c31ce2904595b26d36e9e1a320b9a55676"
+    },
+    {
+      "path": "Schools data/Non Func School.pptx",
+      "bytes": 74135,
+      "sha256": "a6bec37fbd2de4bd7f26e6c654844729e27cd0bf2c742f34fb4fdeaf7c17f6da"
+    },
+    {
+      "path": "Schools data/Pattern for Schools Data-DEO(M)-NW-26.11.2026-FNL.xlsx",
+      "bytes": 53334,
+      "sha256": "a1782db7843751db491ec0e2055d7e93b5c40e81fc270ffc7c2a5661d4706c9f"
+    },
+    {
+      "path": "src/data/health-source.ts",
+      "bytes": 1013463,
+      "sha256": "bd54f4dfda72489379de8f49cacb54e36e20cf3f0d0dd7423616dcae2c7d2b05"
+    },
+    {
+      "path": "src/data/schools-source.ts",
+      "bytes": 437023,
+      "sha256": "d28674d622749e3eb8cd700f72d1e5be00177fe012cdbb7dc4a8f3c0c28d911a"
+    }
+  ]
+}

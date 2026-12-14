@@ -8,16 +8,20 @@
   },
   "scripts": {
     "dev": "vite dev",
+    "dev:live": "node --env-file-if-exists=.env scripts/run-live.ts dev",
     "build": "vite build",
+    "build:live": "node scripts/run-live.ts build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.live.json",
     "check": "npm run typecheck && npm test",
-    "test:production": "node scripts/smoke-vercel.mjs"
+    "test:production": "node scripts/smoke-vercel.mjs",
+    "test:live": "node scripts/smoke-live.ts",
+    "audit:data": "node scripts/audit-source-data.ts --check"
   },
   "overrides": {
     "rolldown": "1.2.1",
@@ -51,6 +55,8 @@
     "@radix-ui/react-toggle": "^1.1.10",
     "@radix-ui/react-toggle-group": "^1.1.11",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.2.1",
     "@tanstack/react-query": "^5.101.1",
     "@tanstack/react-router": "1.170.41",

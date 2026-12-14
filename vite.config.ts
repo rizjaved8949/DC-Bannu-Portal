@@ -9,11 +9,48 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+const appMode = process.env["NWD_APP_MODE"] ?? "prototype";
+if (appMode !== "prototype" && appMode !== "live")
+  throw new Error("NWD_APP_MODE must be prototype or live");
+
 export default defineConfig({
   // Standalone builds emit Vercel's Build Output API. The Lovable wrapper
   // still selects its own managed preset when running in the Lovable editor.
   nitro: { preset: "vercel" },
   vite: {
+    define: { "import.meta.env.VITE_NWD_APP_MODE": JSON.stringify(appMode) },
+    plugins:
+      appMode === "live"
+        ? [
+            {
+              name: "reject-preview-data-in-live-build",
+              generateBundle(_options, bundle) {
+                for (const chunk of Object.values(bundle)) {
+                  if (chunk.type !== "chunk") continue;
+                  for (const id of Object.keys(chunk.modules)) {
+                    if (
+                      this.environment.name === "client" &&
+                      /\.server\.[cm]?[jt]sx?(?:\?|$)/.test(id)
+                    ) {
+                      this.error(
+                        "A server-only module entered the live browser bundle. Deployment blocked.",
+                      );
+                    }
+                    if (
+                      /[\\/]src[\\/](?:data[\\/]|routes[\\/]|lib[\\/](?:app-state|workspace-storage))/.test(
+                        id,
+                      )
+                    ) {
+                      this.error(
+                        "The live build imported public prototype data or routes. Deployment blocked.",
+                      );
+                    }
+                  }
+                }
+              },
+            },
+          ]
+        : [],
     optimizeDeps: {
       // use-sync-external-store's shim picks its implementation with a
       // conditional require(), so Vite cannot detect its named exports and
@@ -23,6 +60,16 @@ export default defineConfig({
     },
   },
   tanstackStart: {
+    // Keep the prototype's source data out of ALL live client assets, not just the UI.
+    ...(appMode === "live"
+      ? {
+          router: {
+            entry: "live/router",
+            routesDirectory: "live/routes",
+            generatedRouteTree: "live/routeTree.gen.ts",
+          },
+        }
+      : {}),
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },

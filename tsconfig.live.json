@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "include": [
+    "src/live/**/*.ts",
+    "src/live/**/*.tsx",
+    "src/lib/auth/**/*.ts",
+    "src/start.ts",
+    "src/server.ts"
+  ],
+  "exclude": []
+}

@@ -4,6 +4,18 @@ District monitoring prototype for North Waziristan: school reports, health shift
 
 React 19, TypeScript, TanStack Start, Vite and Nitro. The reporting date is 23 November 2026.
 
+## Attendance platform foundation
+
+The existing prototype remains available with `npm run dev` / `npm run build`.
+The separate authenticated application uses `npm run dev:live` / `npm run build:live`.
+It excludes the prototype's source-data bundles and requires Supabase server configuration
+and active database memberships. It is not ready for production until the Lovable-managed
+database and RLS tests pass. No historical records have been migrated or replaced.
+
+See [the existing-project audit](docs/PHASE_0_AUDIT.md),
+[Phase 1 implementation status](docs/PHASE_1_STATUS.md), and
+[the database/RLS handoff for Lovable](docs/PHASE_1_DATABASE_HANDOFF.md).
+
 ## What the registers hold
 
 Both registers are the district's own, copied from the source files in `New Data/` and
