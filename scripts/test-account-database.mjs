@@ -409,6 +409,19 @@ await assert.rejects(
 console.log(
   "PASS cross-office incoming report denial and institution-specific submission validation",
 );
-const { testAttendance } = await import('./test-attendance-database.mjs');
-await testAttendance({ db, as, rpc, scalar, denied, req, uid, other, schoolUser, maleUser, school, boot });
+const { testAttendance } = await import("./test-attendance-database.mjs");
+await testAttendance({
+  db,
+  as,
+  rpc,
+  scalar,
+  denied,
+  req,
+  uid,
+  other,
+  schoolUser,
+  maleUser,
+  school,
+  boot,
+});
 await db.close();

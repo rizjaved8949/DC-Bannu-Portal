@@ -1,3 +1,8 @@
+# Normalize every text file to LF in the working tree on all platforms. Without this,
+# a Windows checkout with core.autocrlf=true rewrites generated files, which shows them
+# as modified and makes the SHA-256 source-data audit disagree between machines.
+* text=auto eol=lf
+
 # Keep office and document files byte-for-byte. Without this, a Windows checkout
 # with core.autocrlf=true rewrites line endings inside them and the file no longer
 # opens.

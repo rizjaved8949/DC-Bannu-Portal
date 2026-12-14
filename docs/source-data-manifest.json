@@ -59,13 +59,13 @@
     },
     {
       "path": "src/data/health-source.ts",
-      "bytes": 1013463,
-      "sha256": "bd54f4dfda72489379de8f49cacb54e36e20cf3f0d0dd7423616dcae2c7d2b05"
+      "bytes": 975434,
+      "sha256": "6ce395faa5238d01f23eee4081009c6c3aba4f4185d679c2534690dd71639028"
     },
     {
       "path": "src/data/schools-source.ts",
-      "bytes": 437023,
-      "sha256": "d28674d622749e3eb8cd700f72d1e5be00177fe012cdbb7dc4a8f3c0c28d911a"
+      "bytes": 417965,
+      "sha256": "026791550a6609c55c2baf93f14837d60a979e8aea45fb03907a9b868715ccc6"
     }
   ]
 }

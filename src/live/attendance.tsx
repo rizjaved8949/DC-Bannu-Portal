@@ -244,6 +244,7 @@ function AttendanceBody({
         meta={meta}
         setDate={setDay}
         institution={own?.tenant_id}
+        ownKind={own?.tenant_kind}
       />
     );
   if (view === "history")
@@ -312,12 +313,15 @@ function Today({
   meta,
   setDate,
   institution,
+  ownKind,
 }: {
   principal: AccessContext;
   date: string;
   meta: z.infer<typeof c.metaSchema>;
   setDate: (v: string) => void;
   institution?: string | undefined;
+  /** Own institution kind, so a hospital is never shown school wording. */
+  ownKind?: "district" | "office" | "school" | "hospital" | undefined;
 }) {
   const q = useQuery({
     queryKey: ["attendance", principal.user_id, "summary", date],
@@ -423,7 +427,12 @@ function Today({
           {
             n: "1",
             title: "Check the names",
-            text: "Add real staff and student names once. School students are grouped by class.",
+            text:
+              ownKind === "hospital"
+                ? "Add your real staff names once. Doctors, nurses, paramedics, administration and support are listed separately."
+                : ownKind === "school"
+                  ? "Add your real staff and student names once. Students are grouped by class."
+                  : "Add real staff and student names once. School students are grouped by class.",
             view: "names",
             icon: UserPlus,
           },

@@ -6,7 +6,9 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".output", ".vinxi"] },
+  // Build output only. Linting it is pointless and eslint-plugin-prettier reformatting the
+  // generated bundles in .vercel/output makes `npm run lint` hang after any build.
+  { ignores: ["dist", ".output", ".vinxi", ".vercel", ".tanstack", "build"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],
