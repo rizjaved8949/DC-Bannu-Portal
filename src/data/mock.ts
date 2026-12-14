@@ -146,8 +146,8 @@ export function subDivisionOf(tehsil: Tehsil): SubDivision | null {
   return tehsil === TEHSIL_NOT_STATED ? null : SUB_DIVISION_OF_TEHSIL[tehsil];
 }
 
-export type ReportStatus =
-  "draft" | "sent" | "received" | "pending" | "verified" | "rejected" | "none";
+import { STATUS_LABEL, type ReportStatus } from "../lib/report-status";
+export { STATUS_LABEL, type ReportStatus };
 
 export const REPORT_STATUS_ORDER: ReportStatus[] = [
   "verified",
@@ -1872,15 +1872,6 @@ export const reviewItems: ReviewItem[] = (() => {
 })();
 
 // ---------- Overview helpers ----------
-export const STATUS_LABEL: Record<ReportStatus, string> = {
-  draft: "Draft",
-  sent: "Sent",
-  received: "Received",
-  pending: "Pending verification",
-  verified: "Verified",
-  rejected: "Rejected",
-  none: "No report",
-};
 
 /** Pool of facilities that can "arrive" in the simulated live feed. */
 export const SIMULATION_POOL: string[] = facilities

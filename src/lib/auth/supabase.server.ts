@@ -46,7 +46,12 @@ export function createRequestSupabase(request: Request, config: AuthConfig) {
         .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
         .join("; "),
     );
-    return new Request(request, { headers: forwarded });
+    // Nitro may supply a proxied Request; passing it as the Request constructor
+    // input triggers Node 24's native private-field brand check. Only read page
+    // requests are forwarded here; construct them from their public URL/method.
+    if (request.method !== "GET" && request.method !== "HEAD")
+      throw new Error("Only read requests may be forwarded to workspace rendering");
+    return new Request(request.url, { method: request.method, headers: forwarded });
   }
   return { client, headers, forwardRequest };
 }

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleAuthRequest, serveLiveRequest } from "@/lib/auth/http.server";
+import { usernameAuthIdentifier } from "@/lib/auth/username";
 import { requirePrincipal } from "@/lib/auth/session.server";
 import type { RequestSupabase } from "@/lib/auth/supabase.server";
 import { createRequestSupabase } from "@/lib/auth/supabase.server";
@@ -31,7 +32,7 @@ const config = () => ({
   publishableKey: "sb_publishable_test",
   secureCookies: true,
 });
-const credentials = { email: "person@example.com", password: "a-long-test-password" };
+const credentials = { username: "test-operator", password: "a-long-test-password" };
 
 function fixture() {
   const signInWithPassword = vi.fn().mockResolvedValue({ data: { session: {} }, error: null });
@@ -81,6 +82,10 @@ describe("authentication HTTP boundary", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ redirect: "/" });
     expect(f.rpc).toHaveBeenCalledWith("nwdcms_access_context");
+    expect(f.signInWithPassword).toHaveBeenCalledWith({
+      email: usernameAuthIdentifier(credentials.username),
+      password: credentials.password,
+    });
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.getSetCookie()[0]).toContain("HttpOnly");
   });
@@ -107,15 +112,18 @@ describe("authentication HTTP boundary", () => {
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("sensitive database detail");
   });
-  it.each([{ role: "dc" }, { tenant_id: tenantId }, { email: "invalid" }, { password: "" }])(
-    "rejects invalid/privilege-bearing payload %j",
-    async (extra) => {
-      const f = fixture();
-      const response = await handleAuthRequest(login({ ...credentials, ...extra }), f.dependencies);
-      expect(response.status).toBe(400);
-      expect(f.signInWithPassword).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    { role: "dc" },
+    { tenant_id: tenantId },
+    { username: "invalid name" },
+    { email: "invalid" },
+    { password: "" },
+  ])("rejects invalid/privilege-bearing payload %j", async (extra) => {
+    const f = fixture();
+    const response = await handleAuthRequest(login({ ...credentials, ...extra }), f.dependencies);
+    expect(response.status).toBe(400);
+    expect(f.signInWithPassword).not.toHaveBeenCalled();
+  });
   it.each(["https://attacker.example", "null", ""])(
     "blocks mutations with origin %s",
     async (origin) => {
@@ -142,7 +150,7 @@ describe("authentication HTTP boundary", () => {
           origin: "https://attendance.example",
           "content-type": "application/x-www-form-urlencoded",
         },
-        body: "email=one%40example.com&email=two%40example.com&password=test",
+        body: "username=one&username=two&password=test",
       }),
       f.dependencies,
     );
@@ -204,6 +212,21 @@ describe("authentication HTTP boundary", () => {
 });
 
 describe("real Supabase SSR cookie adapter", () => {
+  it("forwards a Nitro-proxied Request without Node's native private-field brand error", () => {
+    const original = new Request("https://attendance.example/", {
+      headers: { "x-test": "preserved" },
+    });
+    const nitroRequest = new Proxy(original, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const forwarded = createRequestSupabase(nitroRequest, config()).forwardRequest();
+    expect(forwarded.url).toBe(original.url);
+    expect(forwarded.method).toBe("GET");
+    expect(forwarded.headers.get("x-test")).toBe("preserved");
+  });
   it("forwards refreshed cookies to SSR without refreshing an expired token twice", async () => {
     vi.stubEnv("APP_ORIGIN", config().origin);
     vi.stubEnv("SUPABASE_URL", config().supabaseUrl);
@@ -266,10 +289,10 @@ describe("real Supabase SSR cookie adapter", () => {
               refresh_token: "test-refresh-token",
               expires_in: 3600,
               token_type: "bearer",
-              user: { id: userId, email: credentials.email },
+              user: { id: userId, email: usernameAuthIdentifier(credentials.username) },
             }
           : url.includes("/auth/v1/user")
-            ? { id: userId, email: credentials.email }
+            ? { id: userId, email: usernameAuthIdentifier(credentials.username) }
             : context;
         return new Response(JSON.stringify(data), {
           headers: { "content-type": "application/json" },

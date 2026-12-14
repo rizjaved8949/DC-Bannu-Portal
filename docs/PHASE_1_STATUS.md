@@ -1,4 +1,10 @@
-# Phase 1 — Application foundation
+> Current update (14 December 2026): named daily attendance is implemented and migrations 1-6 are applied. See [DAILY_ATTENDANCE.md](DAILY_ATTENDANCE.md) for the current workflow, real-data limits and verification. Older phase descriptions below are historical; deployment remains pending.
+
+# Phase 1 - Application foundation
+
+The account database has since been implemented directly at the owner's request. For the current release, see [deployment and account operations](DEPLOYMENT_AND_ACCOUNTS.md). Verification and blockers below describe the earlier foundation state, not the current account rollout.
+
+The newer username/password and delegated account-management implementation is recorded in [ACCOUNT_PROVISIONING_HANDOFF.md](ACCOUNT_PROVISIONING_HANDOFF.md). Its verification section records current checks; counts below describe the earlier foundation. Supabase activation remains pending.
 
 ## Completed locally
 

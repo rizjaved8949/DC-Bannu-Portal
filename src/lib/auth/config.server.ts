@@ -7,7 +7,7 @@ export interface AuthConfig {
   secureCookies: boolean;
 }
 
-/** Server-only configuration. No service-role key is needed by this application. */
+/** Server-only configuration. The caller data client uses a publishable key; Auth Admin is configured separately. */
 export function readAuthConfig(env: Record<string, string | undefined> = process.env): AuthConfig {
   try {
     const origin = new URL(env["APP_ORIGIN"] ?? "");

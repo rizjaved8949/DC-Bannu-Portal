@@ -18,6 +18,8 @@ export default defineConfig({
   // still selects its own managed preset when running in the Lovable editor.
   nitro: { preset: "vercel" },
   vite: {
+    // Both previews can run together without replacing each other's optimized dependencies.
+    cacheDir: appMode === "live" ? "node_modules/.vite-live" : "node_modules/.vite",
     define: { "import.meta.env.VITE_NWD_APP_MODE": JSON.stringify(appMode) },
     plugins:
       appMode === "live"

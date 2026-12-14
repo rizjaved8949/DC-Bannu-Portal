@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { usernameSchema } from "./username";
 
 export const permissionSchema = z.enum([
   "institutions.read",
@@ -52,11 +53,7 @@ export type AccessContext = z.infer<typeof accessContextSchema>;
 
 export const loginSchema = z
   .object({
-    email: z
-      .string()
-      .trim()
-      .pipe(z.email().max(254))
-      .transform((value) => value.toLowerCase()),
+    username: usernameSchema,
     // Passwords must not be trimmed or truncated; Supabase applies the configured policy.
     password: z.string().min(1).max(4096),
   })
@@ -74,8 +71,8 @@ export const authErrorCodeSchema = z.enum([
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
 
 export const AUTH_MESSAGES: Record<AuthErrorCode, string> = {
-  invalid_credentials: "The email or password is incorrect. Please try again.",
-  invalid_request: "Please enter a valid email address and password.",
+  invalid_credentials: "The username or password is incorrect. Please try again.",
+  invalid_request: "Please enter a valid username and password.",
   no_access:
     "Your account does not have an active workspace assignment. Contact the district administrator.",
   unavailable: "Sign-in is temporarily unavailable. Please try again shortly.",

@@ -18,10 +18,22 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.live.json",
-    "check": "npm run typecheck && npm test",
+    "check": "npm run typecheck && npm test && npm run test:database",
     "test:production": "node scripts/smoke-vercel.mjs",
     "test:live": "node scripts/smoke-live.ts",
-    "audit:data": "node scripts/audit-source-data.ts --check"
+    "audit:data": "node scripts/audit-source-data.ts --check",
+    "prepare:accounts": "node scripts/prepare-institution-onboarding.ts",
+    "bootstrap:dc": "node --env-file-if-exists=.env scripts/bootstrap-dc.ts",
+    "provision:institutions": "node --env-file-if-exists=.env scripts/provision-institution-accounts.ts",
+    "db:preflight": "python scripts/apply-account-database.py",
+    "db:apply": "python scripts/apply-account-database.py --apply",
+    "test:database": "node scripts/test-account-database.mjs",
+    "verify:attendance:database": "python scripts/verify-attendance-database.py",
+    "activate:district": "node --env-file-if-exists=.env scripts/activate-district.ts",
+    "test:accounts:live": "node --env-file-if-exists=.env scripts/verify-live-logins.ts",
+    "verify:accounts:data": "python scripts/verify-account-data.py",
+    "pdf:logins": "python scripts/build_login_pdfs.py",
+    "sync:health-staff": "node --env-file-if-exists=.env scripts/sync-health-staff.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",
@@ -86,6 +98,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@eslint/js": "^9.32.0",
     "@lovable.dev/vite-tanstack-config": "2.27.2",
     "@testing-library/jest-dom": "^6.6.0",

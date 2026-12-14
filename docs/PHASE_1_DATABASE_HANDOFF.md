@@ -1,6 +1,8 @@
-# Phase 1 — Lovable database handoff
+# Phase 1 - original database specification
 
-**Status: proposed contract, not an applied migration.** The repository has no connected Supabase project. `AGENTS.md` reserves schema changes and Secrets for Lovable. Give Lovable this specification against the existing project; ask it to inspect any remote schema and data before choosing additive migrations. No resets, destructive migrations, guessed institutions, preview users, sample passwords or attendance seeding are authorized by this handoff.
+The owner replaced the Lovable-only workflow on 14 December 2026. The current database is implemented directly in `supabase/migrations/`; see [deployment and account operations](DEPLOYMENT_AND_ACCOUNTS.md). The original proposal below is retained as design history.
+
+**Status: proposed contract, not an applied migration.** Username sign-in and account administration now extend this foundation: see [the current provisioning handoff](ACCOUNT_PROVISIONING_HANDOFF.md), which supersedes the earlier invitation/email and deferred account-administration sections below. The repository has no connected Supabase project. `AGENTS.md` reserves schema changes and Secrets for Lovable. Give Lovable this specification against the existing project; ask it to inspect any remote schema and data before choosing additive migrations. No resets, destructive migrations, guessed institutions, preview users, sample passwords or attendance seeding are authorized by this handoff.
 
 ## Foundation schema
 

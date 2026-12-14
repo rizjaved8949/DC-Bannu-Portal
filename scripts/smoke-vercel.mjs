@@ -62,6 +62,16 @@ const reportId = firstLink(inboxIndex.html, /(RPT-[A-Za-z0-9-]+)/, "report");
 const reviewIndex = await fetchHtml("/review");
 const reviewId = firstLink(reviewIndex.html, /(RV-\d+)/, "review item");
 
+// The retained public prototype cannot authenticate a visitor as a selected officer.
+const login = await fetchHtml("/login");
+if (login.response.status >= 300 && login.response.status < 400) {
+  assert.ok(login.response.headers.get("location")?.endsWith("/login"));
+} else {
+  assert.equal(login.response.status, 200);
+  assert.ok(login.html.includes("Sign-in is awaiting activation"));
+  assert.doesNotMatch(login.html, /name="demo-role"|type="radio"/);
+}
+
 const pages = [
   ["/", "Overview"],
   ["/schools", "Schools"],

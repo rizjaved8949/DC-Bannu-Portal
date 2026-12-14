@@ -96,11 +96,7 @@ function TopBar({
         </div>
         <div className="ml-auto flex items-center gap-1 sm:gap-3">
           <SearchTrigger compact />
-          <Link
-            to="/login"
-            className="demo-entry-link"
-            aria-label="Open sign-in and role selection"
-          >
+          <Link to="/login" className="demo-entry-link" aria-label="Open secure sign-in">
             <LogIn className="size-4" />
             <span>Sign in</span>
           </Link>

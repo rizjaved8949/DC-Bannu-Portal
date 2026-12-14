@@ -8,13 +8,25 @@ React 19, TypeScript, TanStack Start, Vite and Nitro. The reporting date is 23 N
 
 The existing prototype remains available with `npm run dev` / `npm run build`.
 The separate authenticated application uses `npm run dev:live` / `npm run build:live`.
-It excludes the prototype's source-data bundles and requires Supabase server configuration
-and active database memberships. It is not ready for production until the Lovable-managed
-database and RLS tests pass. No historical records have been migrated or replaced.
+It excludes prototype data bundles and requires verified Supabase Auth plus active database memberships. The owner authorized direct Supabase administration on 14 December 2026. Additive migrations implement institution accounts, explicit office assignments, RLS and administrative audit without changing generated government registers. Lovable is not required.
 
-See [the existing-project audit](docs/PHASE_0_AUDIT.md),
-[Phase 1 implementation status](docs/PHASE_1_STATUS.md), and
-[the database/RLS handoff for Lovable](docs/PHASE_1_DATABASE_HANDOFF.md).
+See [the original source audit](docs/PHASE_0_AUDIT.md),
+[current account operations and Vercel deployment](docs/DEPLOYMENT_AND_ACCOUNTS.md), and
+[login instructions and the WhatsApp draft](docs/LOGIN_ACCESS.md).
+
+Vercel selects the authenticated `build:live` build. Sign-in has DC, Male Office,
+Female Office, School and Hospital categories, all requiring username and password.
+The categories never grant a role. Local prototype `/login` directs to the secure
+app on port 8081. The live workspace includes scoped district/office dashboards, school/health/staff
+registers, daily report submission and review, office/account management and audit.
+Individual attendance and personnel editing remain later workflows.
+
+Use `npm run check`, `npm run verify:accounts:data`, `npm run test:accounts:live`,
+`npm run audit:data`, `npm run build:live` and `npm run test:live` for validation.
+`npm run pdf:logins` creates private account PDFs from actual saved credentials only;
+private credentials, PDFs and `.env` are Git-ignored.
+
+Named daily attendance is implemented separately from the uploaded reference registers. Schools add verified staff/student names once; matched hospital staff names are reused unchanged. See [DAILY_ATTENDANCE.md](docs/DAILY_ATTENDANCE.md) for the workflow, correction history, activation date and deployment checks.
 
 ## What the registers hold
 

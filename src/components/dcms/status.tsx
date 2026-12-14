@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL, type ReportStatus } from "@/data/mock";
+import { STATUS_LABEL, type ReportStatus } from "@/lib/report-status";
 
 export type Tone = "verified" | "sent" | "pending" | "problem" | "neutral";
 

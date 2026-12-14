@@ -2,18 +2,12 @@ import { AuthFailure, loginSchema } from "./contracts";
 import { readAuthConfig, type AuthConfig } from "./config.server";
 import { createRequestSupabase, type RequestSupabase } from "./supabase.server";
 import { requirePrincipal } from "./session.server";
-
-export function privateResponse(response: Response, authHeaders = new Headers()): Response {
-  const headers = new Headers(response.headers);
-  headers.set("cache-control", "private, no-store, max-age=0");
-  headers.set("pragma", "no-cache");
-  headers.set("expires", "0");
-  headers.set("vary", "Cookie");
-  headers.set("referrer-policy", "same-origin");
-  headers.set("x-content-type-options", "nosniff");
-  for (const cookie of authHeaders.getSetCookie()) headers.append("set-cookie", cookie);
-  return new Response(response.body, { status: response.status, headers });
-}
+import { usernameAuthIdentifier } from "./username";
+import { assertSameOrigin, privateResponse } from "./http-utils.server";
+import { handleWorkspaceRequest } from "@/lib/workspace/http.server";
+import { handleAttendanceRequest } from "@/lib/attendance/http.server";
+import { handleAdminRequest } from "@/lib/admin/http.server";
+export { privateResponse } from "./http-utils.server";
 
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -23,14 +17,6 @@ function json(value: unknown, status = 200) {
 }
 function redirect(path: string) {
   return new Response(null, { status: 303, headers: { location: path } });
-}
-
-function assertSameOrigin(request: Request, config: AuthConfig) {
-  if (
-    request.headers.get("origin") !== config.origin ||
-    request.headers.get("sec-fetch-site") === "cross-site"
-  )
-    throw new AuthFailure("invalid_request", 403);
 }
 
 /** Bounded streaming read also handles chunked requests without Content-Length. */
@@ -102,7 +88,10 @@ export async function handleAuthRequest(
     const credentials = path === "/api/auth/login" ? await readLogin(request) : undefined;
     scope = (dependencies.client ?? createRequestSupabase)(request, config);
     if (credentials) {
-      const { error } = await scope.client.auth.signInWithPassword(credentials);
+      const { error } = await scope.client.auth.signInWithPassword({
+        email: usernameAuthIdentifier(credentials.username),
+        password: credentials.password,
+      });
       if (error) {
         if (error.status === 429) throw new AuthFailure("rate_limited", 429);
         if (error.status == null || error.status >= 500) throw new AuthFailure("unavailable", 503);
@@ -143,6 +132,9 @@ export async function serveLiveRequest(
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path.startsWith("/api/auth/")) return handleAuthRequest(request);
+  if (path.startsWith("/api/workspace/")) return handleWorkspaceRequest(request);
+  if (path.startsWith("/api/attendance/")) return handleAttendanceRequest(request);
+  if (path.startsWith("/api/admin/")) return handleAdminRequest(request);
   // The live router contains only the public sign-in page, authorized home, and its safe loader.
   if (
     path === "/login" ||

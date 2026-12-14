@@ -7,6 +7,7 @@ import { HEALTH_STAFF_SOURCE } from "../src/data/health-source.ts";
 
 // Test actual emitted Vercel code with no external network/production identity.
 delete process.env["APP_ORIGIN"];
+delete process.env["SUPABASE_SERVICE_ROLE_KEY"];
 delete process.env["SUPABASE_URL"];
 delete process.env["SUPABASE_PUBLISHABLE_KEY"];
 const output = resolve(import.meta.dirname, "../.vercel/output");
@@ -39,6 +40,19 @@ for (const [path, expected] of [
   if (path === "/login") {
     assert.ok(body.includes("awaiting setup"));
     assert.ok(body.includes("Sign in to my workspace"));
+    for (const label of [
+      "Deputy Commissioner",
+      "Male Office",
+      "Female Office",
+      "School",
+      "Hospital",
+    ]) {
+      assert.ok(body.includes(label), `Missing account category: ${label}`);
+    }
+    assert.match(body, /type="password"/);
+    assert.match(body, /name="username"/);
+    assert.doesNotMatch(body, /name="email"/);
+    assert.doesNotMatch(body, /type="radio"|name="demo-role"/);
     assert.doesNotMatch(body, /Choose a view|Sample data|access_token|refresh_token/);
   }
   if (path === "/") assert.equal(response.headers.get("location"), "/login?error=not_configured");
@@ -57,7 +71,10 @@ for (const name of scripts) {
   const script = await readFile(resolve(assetDir, name), "utf8");
   for (const marker of sourceMarkers)
     assert.ok(!script.includes(marker), `${name} contains prototype/source records`);
-  assert.doesNotMatch(script, /SUPABASE_PUBLISHABLE_KEY|SUPABASE_URL|APP_ORIGIN|sb_secret_/);
+  assert.doesNotMatch(
+    script,
+    /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_PUBLISHABLE_KEY|SUPABASE_URL|APP_ORIGIN|sb_secret_/,
+  );
 }
 await Promise.all(pending);
 console.log(

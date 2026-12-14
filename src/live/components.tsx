@@ -1,7 +1,14 @@
 import { useRouterState } from "@tanstack/react-router";
+import { lazy, Suspense, useState } from "react";
 import { Building2, ChevronRight, LockKeyhole, LogOut, ShieldCheck } from "lucide-react";
 import { AUTH_MESSAGES, type AccessContext, type AuthErrorCode } from "@/lib/auth/contracts";
 import { useLiveAuth } from "./auth-context";
+import { LoginTypeTabs, type LoginType } from "@/components/auth/login-type-tabs";
+import { viewSchema } from "@/lib/workspace/contracts";
+const OperationalWorkspace = lazy(() =>
+  import("./workspace-dashboard").then((module) => ({ default: module.OperationalWorkspace })),
+);
+
 function Brand() {
   return (
     <a className="auth-brand" href="/" aria-label="NWD Connect workspace">
@@ -16,19 +23,13 @@ function Brand() {
   );
 }
 
-/** Same English title/description convention as the preview, without its mock clock dependency. */
-export function PageHeader({ title, description }: { title: string; description: string }) {
-  return (
-    <header className="auth-page-header">
-      <p className="page-eyebrow">District attendance management</p>
-      <h1>{title}</h1>
-      <p>{description}</p>
-    </header>
-  );
-}
+import { PageHeader } from "./page-header";
+export { PageHeader };
 
 export function SecureLogin() {
   const auth = useLiveAuth();
+  const [loginType, setLoginType] = useState<LoginType>("dc");
+  const [signingIn, setSigningIn] = useState(false);
   const error = useRouterState({
     select: (state) => state.location.search as { error?: string },
   }).error;
@@ -63,8 +64,9 @@ export function SecureLogin() {
           </div>
           <PageHeader
             title="Sign in"
-            description="Use the account provided by your district administrator."
+            description="Choose your account type, then enter your username and password."
           />
+          <LoginTypeTabs value={loginType} onChange={setLoginType} />
           {message && (
             <div className="auth-notice" role="alert">
               {message}
@@ -80,18 +82,26 @@ export function SecureLogin() {
               </a>
             </div>
           ) : (
-            <form action="/api/auth/login" method="post" className="auth-form">
-              <label htmlFor="auth-email">
-                Email address
+            <form
+              action="/api/auth/login"
+              method="post"
+              className="auth-form"
+              onSubmit={() => setSigningIn(true)}
+            >
+              <label htmlFor="auth-username">
+                Username
                 <input
-                  id="auth-email"
-                  name="email"
-                  type="email"
+                  id="auth-username"
+                  name="username"
+                  type="text"
                   autoComplete="username"
                   required
-                  maxLength={254}
+                  minLength={3}
+                  maxLength={64}
+                  autoCapitalize="none"
+                  spellCheck={false}
                   disabled={!auth.configured}
-                  placeholder="name@example.com"
+                  placeholder="Your assigned username"
                 />
               </label>
               <label htmlFor="auth-password">
@@ -106,9 +116,13 @@ export function SecureLogin() {
                   disabled={!auth.configured}
                 />
               </label>
-              <button className="auth-primary" type="submit" disabled={!auth.configured}>
+              <button
+                className="auth-primary"
+                type="submit"
+                disabled={!auth.configured || signingIn}
+              >
                 <LockKeyhole className="size-4" />
-                Sign in to my workspace
+                {signingIn ? "Signing in…" : "Sign in to my workspace"}
               </button>
             </form>
           )}
@@ -117,7 +131,7 @@ export function SecureLogin() {
           </p>
           <p className="auth-security-note">
             <ShieldCheck className="size-4" aria-hidden />
-            Access is assigned to your account.
+            Your account opens only the workspaces assigned to you.
           </p>
         </div>
       </main>
@@ -127,116 +141,39 @@ export function SecureLogin() {
 
 export function SecureWorkspace() {
   const auth = useLiveAuth();
-  const principal = auth.principal;
-  if (!principal)
+  const search = useRouterState({
+    select: (state) =>
+      state.location.search as { view?: string; q?: string; institution?: string; day?: string },
+  });
+  const view = viewSchema.safeParse(search.view ?? "overview");
+  if (!auth.principal)
     return (
       <main className="auth-page">
-        <PageHeader
-          title="Please sign in"
-          description="Your session could not be verified. Sign in to open your assigned workspace."
-        />
+        <PageHeader title="Please sign in" description="Sign in to open your assigned workspace." />
         <a className="auth-primary" href="/login">
           Sign in
         </a>
       </main>
     );
   return (
-    <div className="auth-workspace">
-      <header className="auth-topbar">
-        <Brand />
-        <form action="/api/auth/logout" method="post">
-          <button className="auth-secondary" type="submit">
-            <LogOut className="size-4" />
-            Sign out
-          </button>
-        </form>
-      </header>
-      <main className="auth-page" id="main-content">
-        <PageHeader
-          title={`Welcome, ${principal.display_name}`}
-          description="These are the active workspaces assigned to your account by the district administrator."
-        />
-        <section className="panel auth-assignment-section" aria-labelledby="assigned-heading">
-          <div className="panel-heading">
-            <h2 id="assigned-heading">Your workspaces</h2>
-            <span className="num">
-              {principal.memberships.length} active{" "}
-              {principal.memberships.length === 1 ? "assignment" : "assignments"}
-            </span>
+    <Suspense
+      fallback={
+        <main className="auth-page">
+          <div className="account-loading" role="status">
+            Loading your dashboard…
           </div>
-          <div className="auth-assignment-list">
-            {principal.memberships.map((membership, index) => (
-              <WorkspaceCard
-                key={`${membership.tenant_id}-${membership.role_code}-${index}`}
-                principal={principal}
-                membership={membership}
-              />
-            ))}
-          </div>
-        </section>
-        <div className="auth-notice auth-information">
-          <ShieldCheck className="size-5 shrink-0" aria-hidden />
-          <div>
-            <strong>Your account is ready</strong>
-            <p>
-              Institution management and attendance will appear here when enabled. Existing register
-              records are preserved separately; no attendance has been added by signing in.
-            </p>
-          </div>
-        </div>
-      </main>
-    </div>
-  );
-}
-function WorkspaceCard({
-  principal,
-  membership,
-}: {
-  principal: AccessContext;
-  membership: AccessContext["memberships"][number];
-}) {
-  const assigned = new Set(
-    principal.assignments
-      .filter((assignment) => assignment.office_id === membership.tenant_id)
-      .map((assignment) => assignment.institution_id),
-  ).size;
-  const kindLabel = {
-    district: "District administration",
-    office: "Administrative office",
-    school: "School",
-    hospital: "Hospital",
-  }[membership.tenant_kind];
-  const readOnly = !membership.permissions.some((permission) =>
-    [
-      "institutions.manage",
-      "personnel.manage",
-      "attendance.record",
-      "attendance.correct",
-      "accounts.manage",
-      "assignments.manage",
-      "attendance.approve",
-      "attendance.delete",
-      "attendance.restore",
-    ].includes(permission),
-  );
-  return (
-    <article className="auth-assignment">
-      <span className="auth-assignment-icon" aria-hidden>
-        <Building2 />
-      </span>
-      <div>
-        <p className="auth-kind">{kindLabel}</p>
-        <h3>{membership.tenant_name}</h3>
-        <p>
-          {readOnly ? "View access" : "Management permissions assigned"}
-          {membership.tenant_kind === "office" &&
-            ` · ${assigned} explicitly assigned ${assigned === 1 ? "institution" : "institutions"}`}
-        </p>
-      </div>
-      <ShieldCheck
-        className="size-5 text-kurram shrink-0"
-        aria-label="Verified account assignment"
+        </main>
+      }
+    >
+      <OperationalWorkspace
+        principal={auth.principal}
+        view={view.success ? view.data : "overview"}
+        initialSearch={(search.q ?? "").slice(0, 100)}
+        institution={
+          typeof search.institution === "string" ? search.institution.slice(0, 36) : undefined
+        }
+        day={typeof search.day === "string" ? search.day.slice(0, 10) : undefined}
       />
-    </article>
+    </Suspense>
   );
 }

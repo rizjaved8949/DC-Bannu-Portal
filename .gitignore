@@ -38,8 +38,15 @@ dist-ssr
 *.sw?
 __pycache__/
 
+# Private onboarding files and any operator-held credential exports.
+/private/
+
 # Source file no build step reads (40 MB); keep it out of the repo.
 New Data/updated 21-11-2026 dpo presentation.pptx
 
 # Generated figures for the documents in Final Docs/
 build/
+
+# Private account PDFs and intermediate PDF previews
+/output/pdf/
+/tmp/pdfs/

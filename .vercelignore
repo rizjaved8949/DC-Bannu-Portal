@@ -1,0 +1,17 @@
+# Only application source belongs in the deployment upload.
+.env
+.env.*
+private/
+output/
+tmp/
+.git/
+.vercel/
+node_modules/
+.tanstack/
+.nitro/
+.output/
+dist/
+build/
+New Data/
+Schools data/
+Final Docs/
