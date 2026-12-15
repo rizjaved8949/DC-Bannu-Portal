@@ -227,7 +227,10 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         );
         const permission =
           complaint && write
-            ? "institutions.manage"
+            ? // Institutions file a report; offices and the district answer it.
+              name === "nwdcms_create_complaint"
+              ? "messages.submit"
+              : "messages.manage"
             : staff
               ? "personnel.read"
               : name === "nwdcms_review_report"
