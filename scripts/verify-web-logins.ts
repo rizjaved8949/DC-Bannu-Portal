@@ -10,7 +10,7 @@ assert.ok(origin === "https://nwdconnect.vercel.app" || /^http:\/\/127\.0\.0\.1:
 const issue = JSON.parse(
   await readFile(resolve(root, "private/credentials/readable-password-rotation.json"), "utf8"),
 );
-assert.ok(issue.complete && issue.verified_at && issue.scheme === "three-words-one-digit");
+assert.ok(issue.complete && issue.verified_at && issue.scheme === "role-at-digits");
 assert.equal(issue.accounts.length, 1283);
 assert.equal(new Set(issue.accounts.map((a: Account) => a.password)).size, 1283);
 assert.equal(new Set(issue.accounts.map((a: Account) => a.user_id)).size, 1283);

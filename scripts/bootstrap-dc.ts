@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { randomBytes } from "node:crypto";
+import { newAccountPassword } from "../src/lib/admin/password.server.ts";
 import { mkdir, access, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -55,7 +55,7 @@ const reservation = z
   })
   .strict()
   .parse(preparation.data);
-const password = `Nwd!7-${randomBytes(24).toString("base64url")}`;
+const password = newAccountPassword("district");
 const created = await client.auth.admin.createUser({
   email: `${username}@accounts.nwdconnect.invalid`,
   password,

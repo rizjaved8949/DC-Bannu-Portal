@@ -26,7 +26,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 PREVIEW.mkdir(parents=True, exist_ok=True)
 rotation_path = ROOT/'private/credentials/readable-password-rotation.json'
 rotation = json.loads(rotation_path.read_text(encoding='utf-8')) if rotation_path.is_file() else None
-if not rotation or not rotation.get('complete') or not rotation.get('verified_at'):
+if not rotation or not rotation.get('complete') or not rotation.get('verified_at') or rotation.get('scheme')!='role-at-digits':
     raise SystemExit('Complete and verify the readable password issue before generating current login PDFs.')
 ISSUED_DATE = datetime.fromisoformat(rotation['verified_at']).astimezone(timezone(timedelta(hours=5))).strftime('%d %B %Y').lstrip('0')
 for name, filename in [('Segoe', 'segoeui.ttf'), ('SegoeBold', 'segoeuib.ttf'), ('Code', 'consola.ttf')]:
@@ -87,7 +87,7 @@ expected = {row['username'] for row in manifest['rows']}
 if len(issued)!=1280 or len(credentials)!=1280 or set(credentials)!=expected or any(row['active']!='true' for row in issued):
     raise SystemExit('The complete active credential export is not ready. No incomplete login PDF was created.')
 all_passwords = [dc['password']] + [office['password'] for office in offices.values()] + [row['password'] for row in issued]
-if len(set(all_passwords))!=1283 or any(not password or len(password)<16 for password in all_passwords):
+if len(set(all_passwords))!=1283 or any(not re.fullmatch(r'(?:Dc|Male|Female|Office|School|Hospital)@[1-9][0-9]{4}',password) for password in all_passwords):
     raise SystemExit('Credential uniqueness/completeness check failed. No passwords printed.')
 
 verified_credentials = {row['username']:row['password'] for row in rotation['accounts']}
@@ -112,7 +112,7 @@ guide += [p('Who can do what', 'h1'), table([
     ['School', 'Its own school workspace only. No access to other schools, hospitals or office account management.'],
     ['Hospital / health facility', 'Its own health facility workspace only. No access to other institutions or office account management.'],
 ], [145, 378]), PageBreak(), p('Accounts and everyday administration', 'title')]
-guide += [p('Verified setup', 'h2'), p('1 Deputy Commissioner account, 2 designated office accounts, 950 school accounts and 330 health-facility accounts. Each account has its own readable password: three familiar words, hyphens, one digit and an exclamation mark. Type capital letters and punctuation exactly as printed. Passwords were checked against the real Supabase account before this issue.'),
+guide += [p('Verified setup', 'h2'), p('1 Deputy Commissioner account, 2 designated office accounts, 950 school accounts and 330 health-facility accounts. Each account has its own readable password: an account label, an @ sign and five digits. Type capital letters and punctuation exactly as printed. Passwords were checked against the real Supabase account before this issue.'),
     p('Office assignments', 'h2'), p('The initial DC allocation contains 717 male-office institutions (472 schools and 245 health facilities) and 560 female-office institutions (478 schools and 82 health facilities). These are stored as explicit database assignments. Three health facilities with unspecified classification remain under DC review; their own logins still work.'),
     p('Creating a new office or institution login', 'h2'), p('The DC opens Account management from the sidebar, creates an office, then chooses Create login in the office directory. To let an office manage a school or hospital, the DC chooses Assign office on that institution. Office users can then create institution logins inside their assigned directory. Newly issued passwords appear once: save them privately.'),
     p('Forgotten passwords and inactive accounts', 'h2'), p('Contact the supervising office or DC. An authorized administrator selects Reset password, gives a reason, reviews and confirms. The old password is replaced. Activate/Deactivate controls access without deleting source records. Update privately held credential documents after a reset.'),
@@ -127,7 +127,7 @@ SimpleDocTemplate(str(guide_path), pagesize=A4, rightMargin=36, leftMargin=36, t
 width, height = landscape(A4)
 master = [p('Account login directory', 'title'), p('PRIVATE ADMINISTRATOR MASTER COPY', 'h1'),
     p('1,283 Supabase accounts | 950 schools | 330 health facilities | 2 offices | 1 Deputy Commissioner'),
-    p('This directory contains current readable passwords verified against the existing Supabase accounts. It replaces earlier login PDFs. Each password is different and case-sensitive: three familiar words, hyphens, one digit and an exclamation mark. Later account resets invalidate that row.'),
+    p('This directory contains current readable passwords verified against the existing Supabase accounts. It replaces earlier login PDFs. Each password is different and case-sensitive: an account label, an @ sign and five digits. Later account resets invalidate that row.'),
     p('Sign in at https://nwdconnect.vercel.app/login. Choose your account type, then enter your assigned username and password.'),
     p('All accounts use usernames, not email addresses. The login tab changes instructions only; the database determines each account scope.'), Spacer(1, 8),
     p('District and office credentials', 'h2')]
@@ -186,7 +186,7 @@ for path in [guide_path, master_path]:
                 for line in block.get('lines',[]):
                     for span in line.get('spans',[]):
                         if span['text'].strip() in set(all_passwords):
-                            page.add_redact_annot(fitz.Rect(span['bbox']),text='Sample-Login-Guide7!',fontname='cour',fontsize=9,fill=(.93,.96,.94),text_color=(.1,.2,.16))
+                            page.add_redact_annot(fitz.Rect(span['bbox']),text='Sample@00000',fontname='cour',fontsize=9,fill=(.93,.96,.94),text_color=(.1,.2,.16))
             page.apply_redactions()
         preview_pdf=PREVIEW/'redacted-login-layout.pdf'
         doc.save(preview_pdf)

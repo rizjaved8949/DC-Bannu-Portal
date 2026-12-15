@@ -96,7 +96,7 @@ export type AccountResult = z.infer<typeof accountResultSchema>;
 export const oneTimeCredentialSchema = z
   .object({
     account: accountResultSchema,
-    temporary_password: z.string().min(16).max(128).nullable(),
+    temporary_password: z.string().min(8).max(128).nullable(),
   })
   .strict();
 export type OneTimeCredential = z.infer<typeof oneTimeCredentialSchema>;

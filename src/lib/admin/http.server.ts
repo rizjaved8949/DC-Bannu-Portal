@@ -228,7 +228,7 @@ export async function handleAdminRequest(
         !canManageTenantAccounts(principal, reservation.tenant)
       )
         deny();
-      const password = newAccountPassword();
+      const password = newAccountPassword(tenant.kind, tenant.section);
       const updated = await admin.updateUserById(tenant.account_id, {
         password,
         app_metadata: { nwdcms_password_reset: reservation.reservation_id },
@@ -279,7 +279,7 @@ export async function handleAdminRequest(
         409,
         "This request was already completed. Refresh the account list.",
       );
-    const password = newAccountPassword();
+    const password = newAccountPassword(tenant.kind, tenant.section);
     const created = await admin.createUser({
       email: usernameAuthIdentifier(input.username),
       password,

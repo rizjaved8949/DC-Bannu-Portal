@@ -4,7 +4,7 @@ The authenticated district management application remains separate from the simu
 
 ## Login issue
 
-- All 1,283 existing accounts received unique readable passwords: three familiar words, hyphens, one digit and an exclamation mark. They meet the existing minimum length and character requirements.
+- All 1,283 existing accounts received unique short passwords: an account label, an @ sign and five independent random digits. Labels are Dc, Male, Female, School and Hospital. Passwords have at least eight characters; Supabase password-policy and rate-limit settings remain enabled.
 - All 1,283 passwords were checked against their actual Supabase Auth password hashes. The private exports were synchronized only after verification. The owner-authorized issue has a separate audit entry per account; passwords are absent from audit records.
 - The new passwords were entered through the published website's browser login form for the DC, both offices, male/female schools, male/female hospitals and a DC-managed unclassified health facility. The account-type tabs remain guidance; every account must supply its own username and password.
 - The accepted five-account website check passed (5/5). `npm run test:accounts:web` freshly verifies one DC, one Male Office, one Female Office, one school and one hospital account through the actual published website's form sign-in, HttpOnly cookies, verified session, protected page, exact register scope, own attendance roster, denied foreign institution access, sign-out and protected-session checks. The full-inventory run was stopped at the owner's request after 889 successful account checks and zero failures. An explicit `--all` opts into the longer inventory run.
@@ -36,12 +36,12 @@ No sample complaint, institution, student or attendance entry was committed to t
 
 ## Automated checks
 
-- Both TypeScript projects and 184 application tests pass.
+- Both TypeScript projects and 189 application tests pass.
 - All nine additive migrations execute in the isolated PostgreSQL suite, including RLS, explicit assignments, stale-write rejection, reviewed changes and immutable history.
 - Original-file audit passes: 950 schools, 330 health facilities, 1,871 HR rows and 11 unchanged source hashes.
 - Real database verification confirms 1,283 active Auth mappings, 1,277 explicit office assignments and no incomplete administrative operation.
 - Authenticated production build, browser bundle isolation and emitted-handler login checks pass. The Vercel build command remains `npm run build:live`.
-- Three-word password generation and the drawer fix were pushed in `4353517`; the published login page serves the matching production stylesheet. Credential PDFs remain local and ignored.
+- The drawer fix was deployed in `4353517`. The subsequent short-password format is applied to existing accounts and future creation/resets. Credential PDFs remain local and ignored.
 - PDFs: 3-page sign-in guide and 102-page private directory. Every username/password pairing and every page's printable bounds verified; selected beginning/middle/end pages rendered with Poppler and visually reviewed. Layout review copies contain substituted sample passwords only; deliverable PDFs contain the real verified credentials.
 
 The live clinical, billing and asset tabs explain when the government files do not supply records. Student enrollment and teacher totals are source aggregates; individual attendance names are real institution-maintained lists. No simulated totals or invented identities were imported to fill these gaps.

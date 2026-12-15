@@ -8,7 +8,6 @@ import argparse
 import csv
 import json
 import os
-import re
 import secrets
 import time
 import uuid
@@ -48,16 +47,15 @@ def atomic_json(path,value):
     with temp.open('w',encoding='utf-8',newline='\n') as stream:
         json.dump(value,stream,ensure_ascii=False,indent=2);stream.write('\n');stream.flush();os.fsync(stream.fileno())
     os.replace(temp,path)
-words=json.loads((ROOT/'src/lib/admin/password-words.json').read_text(encoding='utf-8'))
-assert len(set(words))==len(words) and all(re.fullmatch('[A-Z][a-z]{4,}',word) for word in words)
-def password():
-    selected=secrets.SystemRandom().sample(words,3)
-    return '-'.join(selected)+str(secrets.randbelow(9)+1)+'!'
+SCHEME='role-at-digits'
+def password(kind,section):
+    prefix={'district':'Dc','school':'School','hospital':'Hospital'}.get(kind,section if section in ['Male','Female'] else 'Office')
+    return prefix+'@'+str(secrets.randbelow(90000)+10000)
 
 try:
     with psycopg.connect(url,sslmode='require',connect_timeout=20,autocommit=True) as db:
         db.execute("select pg_advisory_lock(hashtextextended('nwdcms-owner-password-rotation',0))")
-        records=db.execute("select a.user_id,a.tenant_id,a.username,t.kind,t.district_id,u.email,u.raw_app_meta_data from nwdcms_private.accounts a join nwdcms_private.tenants t on t.id=a.tenant_id join auth.users u on u.id=a.user_id where a.active order by (t.kind='district'),a.username").fetchall()
+        records=db.execute("select a.user_id,a.tenant_id,a.username,t.kind,t.district_id,u.email,u.raw_app_meta_data,t.section from nwdcms_private.accounts a join nwdcms_private.tenants t on t.id=a.tenant_id join auth.users u on u.id=a.user_id where a.active order by (t.kind='district'),a.username").fetchall()
         if len(records)!=len(known) or {row[2] for row in records}!=set(known):raise SystemExit('Active Auth account inventory differs. No password changed.')
         if any(row[5]!=row[2]+'@accounts.nwdconnect.invalid' for row in records):raise SystemExit('Username-to-Auth mapping differs. No password changed.')
         actor=next(row[0] for row in records if row[3]=='district')
@@ -67,7 +65,7 @@ try:
         if plan_path.exists():
             plan=json.loads(plan_path.read_text(encoding='utf-8'))
             if plan['project']!=ref or {r['username'] for r in plan['accounts']}!=set(known):raise SystemExit('Saved rotation plan differs from this project/inventory.')
-            if args.apply and plan.get('complete') and plan.get('scheme')!='three-words-one-digit':
+            if args.apply and plan.get('complete') and plan.get('scheme')!=SCHEME:
                 archive=directory/'password-issues'
                 archive.mkdir(exist_ok=True)
                 atomic_json(archive/(plan['batch_id']+'.json'),plan)
@@ -77,12 +75,12 @@ try:
             plan=None
         if plan is None:
             issued=set();accounts=[]
-            for user,tenant,username,kind,district,email,metadata in records:
-                secret=password()
-                while secret in issued:secret=password()
+            for user,tenant,username,kind,district,email,metadata,section in records:
+                secret=password(kind,section)
+                while secret in issued:secret=password(kind,section)
                 issued.add(secret)
                 accounts.append({'user_id':str(user),'tenant_id':str(tenant),'username':username,'kind':kind,'password':secret,'metadata':metadata or {},'updated':False})
-            plan={'version':2,'scheme':'three-words-one-digit','project':ref,'batch_id':str(uuid.uuid4()),'created_at':datetime.now(timezone.utc).isoformat(),'complete':False,'accounts':accounts}
+            plan={'version':3,'scheme':SCHEME,'project':ref,'batch_id':str(uuid.uuid4()),'created_at':datetime.now(timezone.utc).isoformat(),'complete':False,'accounts':accounts}
             atomic_json(directory/'before-readable-passwords.json',{'deputy_commissioner':dc,'offices':offices,'institutions':institutions})
             atomic_json(plan_path,plan)
         current={str(row[0]):row for row in records}

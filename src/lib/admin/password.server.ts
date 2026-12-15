@@ -1,9 +1,21 @@
 import { randomInt } from "node:crypto";
-import words from "./password-words.json";
 
-/** Human-readable, unique-per-issue credentials; never derive them from a school code/name. */
-export function newAccountPassword(): string {
-  const selected = new Set<string>();
-  while (selected.size < 3) selected.add(words[randomInt(words.length)]!);
-  return `${[...selected].join("-")}${randomInt(1, 10)}!`;
+/** Short label and independent digits; never reuse a public institution code. */
+export function newAccountPassword(
+  kind: "district" | "office" | "school" | "hospital" = "school",
+  section?: string | null,
+): string {
+  const prefix =
+    kind === "district"
+      ? "Dc"
+      : kind === "office"
+        ? section === "Male"
+          ? "Male"
+          : section === "Female"
+            ? "Female"
+            : "Office"
+        : kind === "hospital"
+          ? "Hospital"
+          : "School";
+  return `${prefix}@${randomInt(10000, 100000)}`;
 }

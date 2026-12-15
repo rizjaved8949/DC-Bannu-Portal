@@ -210,8 +210,8 @@ describe("account administration HTTP boundary", () => {
       expect(response.status).toBe(201);
       const result = await response.json();
       expect(result.account).toEqual(account);
-      expect(result.temporary_password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-[A-Z][a-z]+[1-9]!$/);
-      expect(result.temporary_password.length).toBeGreaterThanOrEqual(16);
+      expect(result.temporary_password).toMatch(/^School@[1-9]\d{4}$/);
+      expect(result.temporary_password.length).toBeGreaterThanOrEqual(8);
       expect(f.createUser).toHaveBeenCalledWith(
         expect.objectContaining({
           email: usernameAuthIdentifier(input.username),
