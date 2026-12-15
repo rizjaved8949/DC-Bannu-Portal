@@ -5,6 +5,7 @@ export interface AuthConfig {
   supabaseUrl: string;
   publishableKey: string;
   secureCookies: boolean;
+  localReview?: boolean;
 }
 
 /** Server-only configuration. The caller data client uses a publishable key; Auth Admin is configured separately. */
@@ -29,11 +30,15 @@ export function readAuthConfig(env: Record<string, string | undefined> = process
       publicKey = payload.role === "anon";
     }
     if (!safeUrl(origin) || !safeUrl(supabase) || !publicKey) throw new Error("Invalid config");
+    const localReview = env["NWD_LOCAL_REVIEW"] === "1";
+    if (localReview && (env["NODE_ENV"] === "production" || !isLocal(origin)))
+      throw new Error("Review mode requires a local development origin");
     return {
       origin: origin.origin,
       supabaseUrl: supabase.origin,
       publishableKey: key,
       secureCookies: origin.protocol === "https:",
+      ...(localReview ? { localReview: true } : {}),
     };
   } catch {
     throw new AuthFailure("not_configured", 503);

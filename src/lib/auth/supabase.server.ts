@@ -9,7 +9,7 @@ export function createRequestSupabase(request: Request, config: AuthConfig) {
   );
   const client = createServerClient(config.supabaseUrl, config.publishableKey, {
     cookieOptions: {
-      name: "nwd-session",
+      name: config.localReview ? "nwd-review-session" : "nwd-session",
       path: "/",
       httpOnly: true,
       secure: config.secureCookies,
@@ -36,6 +36,11 @@ export function createRequestSupabase(request: Request, config: AuthConfig) {
       },
     },
   });
+  if (config.localReview) {
+    const rpc = client.rpc.bind(client);
+    client.rpc = ((name, args, options) =>
+      rpc(name.replace(/^nwdcms_/, "nwdcms_review_"), args, options)) as typeof client.rpc;
+  }
   // Forward refreshed tokens within this request. A second SSR client must not
   // reuse the original expired cookie and refresh the same token again.
   function forwardRequest() {
