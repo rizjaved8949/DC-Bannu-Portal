@@ -24,6 +24,8 @@ import {
   MessageSquareWarning,
   Smartphone,
   History as HistoryIcon,
+  IdCard,
+  Tags,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/dcms/status";
@@ -50,6 +52,7 @@ import { Students } from "./students";
 import { sourceFieldLabel, sourceFieldValue } from "@/lib/workspace/source-fields";
 import { DistrictOperations } from "./district-operations";
 import { Complaints } from "./complaints";
+import { EmployeeDirectory, DesignationManagement } from "./employees";
 const FacilityMap = lazy(() => import("./facility-map"));
 import { attendanceLink } from "@/lib/attendance/links";
 
@@ -216,6 +219,10 @@ export function OperationalWorkspace({
         ]),
     ...(district ? [{ id: "offices", label: "Administrative offices", icon: Building2 }] : []),
     { id: "staff", label: "Staff", icon: Users },
+    { id: "employees", label: "Employees", icon: IdCard },
+    ...(principal.memberships.some((m) => m.permissions.includes("designations.manage"))
+      ? [{ id: "designations", label: "Designations", icon: Tags }]
+      : []),
     ...(!own || own.tenant_kind === "school"
       ? [{ id: "students", label: "Students", icon: GraduationCap }]
       : []),
@@ -249,6 +256,14 @@ export function OperationalWorkspace({
       "Incoming daily attendance and earlier reports from your institutions.",
     ],
     review: ["Review queue", "Submitted attendance and correction requests waiting for checking."],
+    employees: [
+      "Employees",
+      "Complete employee records, with the designations allowed for each institution.",
+    ],
+    designations: [
+      "Designation management",
+      "Choose which employee and staff designations each institution may use.",
+    ],
     complaints: [
       "Complaints",
       "Record and track institution issues, actions and resolution history.",
@@ -484,6 +499,8 @@ export function OperationalWorkspace({
                   "inbox",
                   "review",
                   "complaints",
+                  "employees",
+                  "designations",
                 ].includes(view)
                   ? "page"
                   : undefined
@@ -552,6 +569,10 @@ export function OperationalWorkspace({
             />
           ) : view === "complaints" ? (
             <Complaints principal={principal} />
+          ) : view === "employees" ? (
+            <EmployeeDirectory principal={principal} />
+          ) : view === "designations" ? (
+            <DesignationManagement principal={principal} />
           ) : view === "overview" ? (
             summary.isPending ? (
               <Loading />

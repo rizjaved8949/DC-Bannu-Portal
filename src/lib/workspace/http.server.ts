@@ -12,6 +12,14 @@ import {
 } from "./register";
 import { assertSameOrigin, privateResponse, readJsonBody } from "@/lib/auth/http-utils.server";
 import {
+  designationDefaultsSchema,
+  organizationConfigurationSchema,
+  configureSchema,
+  employeeSchema,
+  employeeListSchema,
+  employeeSaveSchema,
+} from "./organization";
+import {
   genderSchema,
   institutionSchema,
   staffSchema,
@@ -48,12 +56,18 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
       "/api/workspace/reports",
       "/api/workspace/complaints",
       "/api/workspace/complaint-history",
+      "/api/workspace/org-defaults",
+      "/api/workspace/org-configuration",
+      "/api/workspace/employees",
+      "/api/workspace/employee",
     ].includes(path);
     const write = [
       "/api/workspace/submit",
       "/api/workspace/review",
       "/api/workspace/complaint",
       "/api/workspace/complaint-update",
+      "/api/workspace/org-configure",
+      "/api/workspace/employee-save",
     ].includes(path);
     if (!read && !write) return privateResponse(json({ error: "not_found" }, 404));
     if (request.method !== (read ? "GET" : "POST"))
@@ -156,6 +170,34 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         ),
       };
       result = complaintSchema;
+    } else if (path.endsWith("/org-defaults")) {
+      name = "nwdcms_org_defaults";
+      args = { p_kind: z.enum(["school", "hospital"]).parse(url.searchParams.get("kind")) };
+      result = designationDefaultsSchema;
+    } else if (path.endsWith("/org-configuration")) {
+      name = "nwdcms_org_configuration";
+      args = { p_institution_id: z.uuid().parse(url.searchParams.get("institution")) };
+      result = organizationConfigurationSchema;
+    } else if (path.endsWith("/org-configure")) {
+      name = "nwdcms_org_configure";
+      args = { p_input: configureSchema.parse(await readJsonBody(request, 32768)) };
+      result = organizationConfigurationSchema;
+    } else if (path.endsWith("/employees")) {
+      name = "nwdcms_employee_list";
+      args = {
+        p_institution_id: z.uuid().nullable().parse(url.searchParams.get("institution")),
+        p_search: search,
+        p_page: page,
+      };
+      result = employeeListSchema;
+    } else if (path.endsWith("/employee")) {
+      name = "nwdcms_employee_detail";
+      args = { p_person_id: z.uuid().parse(url.searchParams.get("id")) };
+      result = employeeSchema;
+    } else if (path.endsWith("/employee-save")) {
+      name = "nwdcms_employee_save";
+      args = { p_input: employeeSaveSchema.parse(await readJsonBody(request, 32768)) };
+      result = employeeSchema;
     } else {
       const raw = await readJsonBody(request);
       const input = reviewReportSchema.parse(raw);
@@ -166,6 +208,8 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
     const response = await scope.client.rpc(name, args);
     if (response.error) {
       const code = response.error.code;
+      const employee = name === "nwdcms_employee_save";
+      const organizationWrite = name === "nwdcms_org_configure";
       const status =
         code === "42501"
           ? 403
@@ -178,13 +222,23 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         json(
           {
             error: status === 403 ? "forbidden" : "unavailable",
+            // Employee and organization writes need their own wording: a duplicate
+            // there means a repeated identity number, not a repeated request.
             message:
               status === 403
                 ? "This record is outside your assigned workspace."
                 : status === 400
-                  ? "Please check the report details and totals."
+                  ? employee
+                    ? "Please check the employee details. Every required field must be complete and the CNIC or B-Form must be valid."
+                    : organizationWrite
+                      ? "Please check the name you entered."
+                      : "Please check the report details and totals."
                   : status === 409
-                    ? "This request has already been used. Refresh and try again."
+                    ? code === "P1003"
+                      ? "This record changed while you were editing it. Refresh and try again."
+                      : employee
+                        ? "That CNIC or B-Form is already registered to another employee."
+                        : "This request has already been used. Refresh and try again."
                     : "The workspace could not load. Please retry.",
           },
           status,
@@ -204,7 +258,7 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         ),
         scope.headers,
       );
-    if (name !== "nwdcms_workspace_summary") {
+    if (name !== "nwdcms_workspace_summary" && name !== "nwdcms_org_defaults") {
       const value = validated.data as Record<string, unknown>;
       const records = (
         name === "nwdcms_complaint_history"
@@ -218,10 +272,12 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         const staff = name === "nwdcms_read_staff" || name === "nwdcms_staff_view";
         const report = name.includes("report");
         const complaint = name.includes("complaint");
+        // Employee and organization rows are always scoped by institution_id.
+        const organization = name.startsWith("nwdcms_org_") || name.startsWith("nwdcms_employee_");
         const id = String(
           staff
             ? (row["institution_id"] ?? district)
-            : report || complaint
+            : report || complaint || organization
               ? row["institution_id"]
               : row["id"],
         );
@@ -231,13 +287,19 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
               name === "nwdcms_create_complaint"
               ? "messages.submit"
               : "messages.manage"
-            : staff
-              ? "personnel.read"
-              : name === "nwdcms_review_report"
-                ? "attendance.approve"
-                : report
-                  ? "attendance.read"
-                  : "institutions.read";
+            : name === "nwdcms_org_configure"
+              ? "designations.manage"
+              : name === "nwdcms_employee_save"
+                ? "personnel.manage"
+                : organization
+                  ? "personnel.read"
+                  : staff
+                    ? "personnel.read"
+                    : name === "nwdcms_review_report"
+                      ? "attendance.approve"
+                      : report
+                        ? "attendance.read"
+                        : "institutions.read";
         const ownOffice =
           row["kind"] === "office" &&
           principal.memberships.some(

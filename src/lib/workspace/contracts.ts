@@ -19,6 +19,8 @@ export const viewSchema = z.enum([
   "inbox",
   "review",
   "complaints",
+  "employees",
+  "designations",
   "field-app",
 ]);
 export type WorkspaceView = z.infer<typeof viewSchema>;
