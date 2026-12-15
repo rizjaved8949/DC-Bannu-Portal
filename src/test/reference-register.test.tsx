@@ -81,6 +81,24 @@ function show(institution?: string, recordTab?: string) {
   return fetch;
 }
 describe("reference register navigation and source integrity", () => {
+  it("wires print and current-page CSV export controls", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    const create = vi.fn(() => "blob:test-export"),
+      revoke = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: create });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    show();
+    await screen.findByRole("link", { name: "Verified source school" });
+    fireEvent.click(screen.getByRole("button", { name: "Print / PDF" }));
+    expect(print).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Export this page" }));
+    expect(create).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    expect(revoke).toHaveBeenCalledWith("blob:test-export");
+    print.mockRestore();
+    click.mockRestore();
+  });
   it("shows source columns, preserves unknown figures and opens the full record through a bookmarkable link", async () => {
     show();
     const link = await screen.findByRole("link", { name: "Verified source school" });

@@ -49,3 +49,13 @@ All supplied source fields are visible in institution profiles and employee deta
 
 `python scripts/verify-register-visibility.py` reads every 50-row page for the DC and both offices, verifies unique complete coverage against exact source records, and checks that office rows match only explicit assignments. It runs in a read-only transaction. `python scripts/verify-attendance-database.py` exercises both a school teacher and a class student, incomplete-day rejection, complete submission, approval, review, DC visibility and a real source-linked hospital employee, always rolling back test writes.
 
+## Filter accuracy and repeated source rows
+
+Migration 9 adds read-only display projections while retaining the original readers for compatibility. Dashboard employee figures use the same institution filters as the school/health counts. Changing department preserves gender and area selections; category is cleared because the two departments use different categories. While filters change, a skeleton replaces the previous figures. Zero results remain zero; missing source totals remain unknown. Filtered views do not mix in the unfiltered earlier report feed.
+
+The HR directory groups rows only when all source fields except the source row number are identical within the same district and institution. The current files have 1,871 HR rows, representing 1,870 distinct source profiles, including one exact repeated profile in two source rows. All original row identifiers and row numbers remain available in the grouped profile. Similar names with different institutions or details remain separate; school EMIS codes and supplied hospital codes are unique. These are source profiles, not a verified unique-person headcount. Attendance identities, records and approval rules are unchanged.
+
+The default district overview includes 1,634 distinct linked HR profiles from 1,635 linked rows. The 236 unmatched rows remain available to the DC in the HR matching section and are not added to filtered institution employee counts. Uploaded information labels the raw total as HR source rows. Repeated overview metrics were reduced, and department panels now explain source completeness.
+
+`python scripts/verify-register-filters.py` independently calculates 18 combinations of department, gender, geography, category, status, institution search and empty results from the preserved source files and compares them with the scoped display readers. The all-page visibility check reconstructs every grouped HR source copy and verifies exact coverage with no lost source rows. Staff search and geography filters also update its linked/unmatched figures together.
+

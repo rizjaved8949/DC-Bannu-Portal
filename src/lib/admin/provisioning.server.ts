@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import type { AuthConfig } from "@/lib/auth/config.server";
+export { newAccountPassword } from "./password.server";
 
 export class AdminFailure extends Error {
   constructor(
@@ -11,10 +11,6 @@ export class AdminFailure extends Error {
     super(message);
   }
 }
-export function newAccountPassword(): string {
-  return `Nwd!7-${randomBytes(24).toString("base64url")}`;
-}
-
 /** Privileged client is restricted to Supabase Auth administration, NEVER tenant table queries. */
 export function createAuthAdministrator(
   config: AuthConfig,

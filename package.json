@@ -33,6 +33,8 @@
     "test:accounts:live": "node --env-file-if-exists=.env scripts/verify-live-logins.ts",
     "verify:accounts:data": "python scripts/verify-account-data.py",
     "pdf:logins": "python scripts/build_login_pdfs.py",
+    "passwords:readable": "python scripts/rotate-readable-passwords.py",
+    "check:private": "python scripts/check-private-exports.py",
     "sync:health-staff": "node --env-file-if-exists=.env scripts/sync-health-staff.ts"
   },
   "overrides": {

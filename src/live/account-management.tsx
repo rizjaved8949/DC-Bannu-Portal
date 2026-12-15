@@ -387,6 +387,7 @@ function AccountAction({
 }) {
   const { tenant, action, requestId } = selection;
   const [review, setReview] = useState<Record<string, unknown> | null>(null);
+  const [formDraft, setFormDraft] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [credential, setCredential] = useState<OneTimeCredential | null>(null);
@@ -496,7 +497,10 @@ function AccountAction({
                 type="button"
                 className="auth-secondary"
                 disabled={busy}
-                onClick={() => setReview(null)}
+                onClick={() => {
+                  setFormDraft(review);
+                  setReview(null);
+                }}
               >
                 Back
               </button>
@@ -549,7 +553,7 @@ function AccountAction({
                     required
                     minLength={3}
                     maxLength={64}
-                    defaultValue={tenant.suggested_username}
+                    defaultValue={String(formDraft["username"] ?? tenant.suggested_username)}
                     autoCapitalize="none"
                     spellCheck={false}
                     pattern="[a-z0-9][a-z0-9._-]*[a-z0-9]"
@@ -562,7 +566,7 @@ function AccountAction({
                     required
                     minLength={2}
                     maxLength={200}
-                    defaultValue={tenant.name.slice(0, 200)}
+                    defaultValue={String(formDraft["display_name"] ?? tenant.name.slice(0, 200))}
                   />
                 </label>
               </>
@@ -579,7 +583,12 @@ function AccountAction({
                 </label>
                 <label>
                   Administrative office
-                  <select name="office_id" required disabled={!offices.data?.rows.length}>
+                  <select
+                    name="office_id"
+                    required
+                    defaultValue={String(formDraft["office_id"] ?? "")}
+                    disabled={!offices.data?.rows.length}
+                  >
                     <option value="">Select an office</option>
                     {offices.data?.rows.map((office) => (
                       <option value={office.id} key={office.id}>
@@ -595,7 +604,10 @@ function AccountAction({
                 )}
                 <label>
                   Office access
-                  <select name="management">
+                  <select
+                    name="management"
+                    defaultValue={String(formDraft["management"] ?? "view")}
+                  >
                     <option value="view">View only</option>
                     <option value="manage">Manage this institution and its accounts</option>
                   </select>
@@ -604,7 +616,13 @@ function AccountAction({
             )}
             <label>
               Reason
-              <textarea name="reason" required minLength={8} maxLength={500} />
+              <textarea
+                name="reason"
+                defaultValue={String(formDraft["reason"] ?? "")}
+                required
+                minLength={8}
+                maxLength={500}
+              />
             </label>
             <button
               type="submit"
