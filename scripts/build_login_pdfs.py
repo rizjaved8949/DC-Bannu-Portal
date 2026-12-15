@@ -97,7 +97,7 @@ if verified_credentials != {dc['username']:dc['password'], **{office['username']
 guide = [p('Your account.\nYour assigned workspace.', 'title'),
     p('SIGN-IN GUIDE  /  '+ISSUED_DATE.upper(), 'small'), Spacer(1, 16),
     p('Sign-in address', 'h2'), p('https://nwdconnect.vercel.app/login'),
-    p('Your account is stored in Supabase. Open the public sign-in address above. If the updated interface is not visible yet, the final Vercel deployment is still pending.'),
+    p('Open the public sign-in address above. Choose your account type, then enter your assigned username and password.'),
     p('How to sign in', 'h1')]
 for text in [
     '1. Open the sign-in page and select Deputy Commissioner, Male Office, Female Office, School or Hospital.',
@@ -119,7 +119,7 @@ guide += [p('Verified setup', 'h2'), p('1 Deputy Commissioner account, 2 designa
     p('Old uploaded information stays available', 'h2'), p('Open Uploaded information for the original school, health and staff registers. Their enrollment and staffing totals are reference information. Daily attendance is saved separately and does not replace these records. The DC sees the whole district; offices see only their assigned institutions.'),
     p('Daily attendance: three simple steps', 'h2'), p('1. Open Names for attendance. Add actual staff names once. Add school students by class or section. Names from matched hospital staff registers are already available. Never invent names from an enrollment total.'), p('2. Open Mark attendance. Check the date. Select Staff or Students and the class. Choose Present, Absent, Late, Leave, Half day, On duty or Holiday for each person. Review and save the page. Move to the next page and repeat. Unmarked people are not counted as absent.'), p('3. When every person is marked, choose Send attendance. Check the day totals and confirm. Daily records keeps the complete day and also shows saved work before it is sent. Your supervising office and the DC can see it.'),
     p('Times, corrections and people who leave', 'h2'), p('Enter arrival and leaving times only if known. For an overnight shift, choose Leaving on the next day. After attendance is saved, changing it requires a reason. After it has been sent, institutional changes wait for office or DC approval. View Change requests for the decision and History for previous versions. If a person leaves, use Person has left and explain why: the person stays in today and earlier records, and leaves future lists from tomorrow.'),
-    p('If sign-in fails', 'h2'), p('Check the username and password exactly. A tab is a guide, not a login shortcut. A disabled or unassigned account is denied even with the correct password. If the public site still shows the old interface, the updated Vercel deployment is pending.'),
+    p('If sign-in fails', 'h2'), p('Check the username and password exactly. A tab is a guide, not a login shortcut. A disabled or unassigned account is denied even with the correct password. If the page looks out of date, reload it and try again. Contact your supervising office or district administrator if the problem continues.'),
     p('Sharing login details', 'h2'), p('Send each user only their own institution name, username, password and sign-in link. The administrator master directory contains every password and is a private administrative document, not a district-wide announcement.')]
 guide_path = OUT/'NWD-Connect-Sign-In-Guide.pdf'
 SimpleDocTemplate(str(guide_path), pagesize=A4, rightMargin=36, leftMargin=36, topMargin=48, bottomMargin=44, title='NWD Connect - Sign-in Guide', author='District Administration', subject='USER GUIDE').build(guide, onFirstPage=frame, onLaterPages=frame)
@@ -128,7 +128,7 @@ width, height = landscape(A4)
 master = [p('Account login directory', 'title'), p('PRIVATE ADMINISTRATOR MASTER COPY', 'h1'),
     p('1,283 Supabase accounts | 950 schools | 330 health facilities | 2 offices | 1 Deputy Commissioner'),
     p('This directory contains current readable passwords verified against the existing Supabase accounts. It replaces earlier login PDFs. Each password is different and case-sensitive: three familiar words, hyphens, one digit and an exclamation mark. Later account resets invalidate that row.'),
-    p('Sign in at https://nwdconnect.vercel.app/login. If the new interface is not visible yet, wait for the final Vercel deployment.'),
+    p('Sign in at https://nwdconnect.vercel.app/login. Choose your account type, then enter your assigned username and password.'),
     p('All accounts use usernames, not email addresses. The login tab changes instructions only; the database determines each account scope.'), Spacer(1, 8),
     p('District and office credentials', 'h2')]
 admin_rows = [['Account / scope', 'Username', 'Current password']]

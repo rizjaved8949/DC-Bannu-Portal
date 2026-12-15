@@ -717,7 +717,7 @@ function Roster({
         setSuccess(
           result.requests
             ? `${result.requests} change request(s) sent for checking. The saved attendance stays unchanged until approval.`
-            : `Saved attendance for ${result.saved} people. ${r.day?.state === "submitted" ? "" : "Send the day when everyone is marked."}`,
+            : `Saved attendance for ${result.saved} ${result.saved === 1 ? "person" : "people"}. ${r.day?.state === "submitted" ? "" : "Send the day when everyone is marked."}`,
         );
       } else {
         if (!r.day) throw new Error("Save attendance first.");

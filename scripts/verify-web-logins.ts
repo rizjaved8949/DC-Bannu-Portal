@@ -1,4 +1,4 @@
-/** Read-only, resumable checks through the deployed website. Never prints credentials. */
+/** Read-only website checks: one account per login type; --all explicitly opts into the inventory. */
 import assert from "node:assert/strict";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -13,6 +13,7 @@ const issue = JSON.parse(
 assert.ok(issue.complete && issue.verified_at && issue.scheme === "three-words-one-digit");
 assert.equal(issue.accounts.length, 1283);
 assert.equal(new Set(issue.accounts.map((a: Account) => a.password)).size, 1283);
+assert.equal(new Set(issue.accounts.map((a: Account) => a.user_id)).size, 1283);
 interface Account {
   user_id: string;
   tenant_id: string;
@@ -25,7 +26,18 @@ interface Result {
   kind: string;
   checked_at: string;
 }
-const path = resolve(root, "private/review/all-web-logins.json");
+const all = process.argv.includes("--all");
+const accounts: Account[] = all
+  ? issue.accounts
+  : [
+      ...issue.accounts.filter((account: Account) => ["district", "office"].includes(account.kind)),
+      ...["school", "hospital"].map((kind) =>
+        issue.accounts.find((account: Account) => account.kind === kind),
+      ),
+    ];
+const total = accounts.length;
+assert.equal(total, all ? 1283 : 5);
+const path = resolve(root, `private/review/${all ? "all" : "role"}-web-logins.json`);
 await mkdir(resolve(root, "private/review"), { recursive: true });
 let report: {
   batch_id: string;
@@ -42,7 +54,13 @@ let report: {
 };
 try {
   const previous = JSON.parse(await readFile(path, "utf8"));
-  if (previous.batch_id === issue.batch_id && previous.origin === origin) report = previous;
+  if (
+    all &&
+    !process.argv.includes("--fresh") &&
+    previous.batch_id === issue.batch_id &&
+    previous.origin === origin
+  )
+    report = previous;
 } catch (e) {
   if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
 }
@@ -66,8 +84,8 @@ const initial = await fetch(origin + "/login", { redirect: "manual" });
 assert.equal(initial.status, 200, "Published login page must be available");
 assert.match(await initial.text(), /District Management System/);
 const done = new Set(report.passed.map((a) => a.user_id));
-const queue: Account[] = issue.accounts.filter((a: Account) => !done.has(a.user_id));
-// Check administrative scopes first, then every institution; never creates business records.
+const queue: Account[] = accounts.filter((a: Account) => !done.has(a.user_id));
+// Check administrative scopes first; never creates business records.
 queue.sort(
   (a, b) =>
     Number(["district", "office"].includes(b.kind)) -
@@ -210,7 +228,7 @@ async function check(account: Account) {
   await save();
   if ((report.passed.length + report.failures.length) % 16 === 0 || report.failures.length) {
     console.log(
-      `Website checks: ${report.passed.length}/1283 passed; ${report.failures.length} failed. No credentials printed.`,
+      `Website checks: ${report.passed.length}/${total} passed; ${report.failures.length} failed. No credentials printed.`,
     );
   }
 }
@@ -222,9 +240,14 @@ await Promise.all(
     }
   }),
 );
-report.complete = report.passed.length === 1283 && report.failures.length === 0;
+const verifiedIds = new Set(report.passed.map((account) => account.user_id));
+report.complete =
+  report.passed.length === total &&
+  verifiedIds.size === total &&
+  accounts.every((account) => verifiedIds.has(account.user_id)) &&
+  report.failures.length === 0;
 await save();
 console.log(
-  `Website verification ${report.complete ? "complete" : "incomplete"}: ${report.passed.length}/1283 passed; ${report.failures.length} failed.`,
+  `Website verification ${report.complete ? "complete" : "incomplete"}: ${report.passed.length}/${total} passed; ${report.failures.length} failed.`,
 );
 if (!report.complete) process.exitCode = 1;
