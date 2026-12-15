@@ -52,3 +52,7 @@ build/
 # output/pdf/ were not covered before, and reached a public commit.
 /output/
 /tmp/pdfs/
+
+# Credential exports: these PDFs contain every account password.
+# They were staged for commit once; never track them.
+/Logins/

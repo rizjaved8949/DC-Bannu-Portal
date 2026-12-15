@@ -15,6 +15,9 @@ export const permissionSchema = z.enum([
   "reports.export",
   "accounts.manage",
   "assignments.manage",
+  "designations.manage",
+  "messages.submit",
+  "messages.manage",
 ]);
 export type Permission = z.infer<typeof permissionSchema>;
 
@@ -25,7 +28,7 @@ export const membershipSchema = z
     tenant_kind: z.enum(["district", "office", "school", "hospital"]),
     district_id: z.uuid(),
     role_code: z.string().trim().min(1).max(80),
-    permissions: z.array(permissionSchema).max(13),
+    permissions: z.array(permissionSchema).max(16),
   })
   .strict();
 
@@ -34,7 +37,7 @@ export const assignmentSchema = z
     office_id: z.uuid(),
     institution_id: z.uuid(),
     district_id: z.uuid(),
-    permissions: z.array(permissionSchema).max(13),
+    permissions: z.array(permissionSchema).max(16),
   })
   .strict();
 

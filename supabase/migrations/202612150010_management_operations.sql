@@ -222,3 +222,6 @@ begin
  insert into nwdcms_private.audit(actor_id,action,target_id,reason,new_value) values(auth.uid(),'employee.saved',v_id,p_input->>'reason',jsonb_build_object('institution_id',t.id,'version',coalesce(e.version,0)+1));
  return nwdcms_private.finish_operation(p_input,nwdcms_private.employee_json(v_id));
 end $$;
+
+insert into nwdcms_private.schema_versions(version) values(10);
+notify pgrst,'reload schema';
