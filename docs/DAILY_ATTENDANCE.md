@@ -2,9 +2,11 @@
 
 Implemented on 14 December 2026. Database migrations 5 and 6 are applied to the configured Supabase project. Vercel publication is separate and has not been performed.
 
+Updated 15 December 2026: NWD Connect is a **District Management System**. DC and office accounts land on the restored management dashboard, showing original school, student, teacher, health, staff, operational and area figures. The **Attendance dashboard** is a separate module at `/?view=attendance-dashboard`. Officers see the same management screens with their existing assigned scope. All uploaded records remain accessible in the district registers; attendance does not replace their figures. School and hospital accounts still land in the attendance module and can open their own management overview. No database records, permissions or attendance workflows were changed for this dashboard restoration.
+
 ## What users see
 
-- **Today’s attendance:** a count of real people marked, Present, Absent, other statuses, and institutions that sent a complete day. Work not marked never becomes an absence automatically.
+- **Attendance dashboard:** a count of real people marked, Present, Absent, other statuses, and institutions that sent a complete day. Work not marked never becomes an absence automatically.
 - **Names for attendance:** one-time registration of actual staff or students. Schools group students by class/section. Health facilities use all staff categories. Names are reused each day.
 - **Mark attendance:** choose the institution (automatic for its own login), date, staff/students and class. Mark Present, Absent, Late, Leave, Half day, On duty or Holiday. Optional arrival/leaving times are entered manually. Overnight leaving requires an explicit next-day choice. Recording timestamps come from the server separately.
 - **Review & save:** check names and choices before committing a page. Bulk Present affects only people on the visible page who have neither saved attendance nor an unsaved choice. Lists load at most 20 people; searches and page changes do not create unbounded scrolling. Unsaved choices block filters and trigger a discard confirmation for app navigation/sign-out.

@@ -424,4 +424,22 @@ await testAttendance({
   school,
   boot,
 });
+const { testDistrictOperations } = await import("./test-district-operations.mjs");
+await testDistrictOperations({
+  db,
+  as,
+  rpc,
+  scalar,
+  denied,
+  req,
+  uid,
+  other,
+  schoolUser,
+  maleUser,
+  school,
+});
+const { testReferenceRegisters } = await import("./test-reference-registers.mjs");
+await testReferenceRegisters({ db, as, rpc, denied, uid, other, maleUser, schoolUser, school });
+const { testRegisterAccuracy } = await import("./test-register-accuracy.mjs");
+await testRegisterAccuracy({ db, as, rpc, denied, uid, other, maleUser, school });
 await db.close();

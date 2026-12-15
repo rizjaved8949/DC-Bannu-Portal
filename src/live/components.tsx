@@ -48,11 +48,11 @@ export function SecureLogin() {
           <h2>
             One place for your
             <br />
-            daily attendance.
+            district management.
           </h2>
           <p>
-            Sign in to the institutions and offices assigned to you. Your district administrator
-            manages account access.
+            Manage district information, schools, health facilities and staff. Open the attendance
+            portal for daily staff and student attendance within your assigned institutions.
           </p>
         </div>
         <p>Schools · Hospitals · Administrative offices</p>
@@ -143,9 +143,20 @@ export function SecureWorkspace() {
   const auth = useLiveAuth();
   const search = useRouterState({
     select: (state) =>
-      state.location.search as { view?: string; q?: string; institution?: string; day?: string },
+      state.location.search as {
+        view?: string;
+        q?: string;
+        institution?: string;
+        day?: string;
+        recordTab?: string;
+      },
   });
-  const view = viewSchema.safeParse(search.view ?? "overview");
+  const defaultView = auth.principal?.memberships.some(
+    (m) => m.tenant_kind === "district" || m.tenant_kind === "office",
+  )
+    ? "overview"
+    : "attendance-dashboard";
+  const view = viewSchema.safeParse(search.view ?? defaultView);
   if (!auth.principal)
     return (
       <main className="auth-page">
@@ -167,12 +178,13 @@ export function SecureWorkspace() {
     >
       <OperationalWorkspace
         principal={auth.principal}
-        view={view.success ? view.data : "overview"}
+        view={view.success ? view.data : defaultView}
         initialSearch={(search.q ?? "").slice(0, 100)}
         institution={
           typeof search.institution === "string" ? search.institution.slice(0, 36) : undefined
         }
         day={typeof search.day === "string" ? search.day.slice(0, 10) : undefined}
+        recordTab={typeof search.recordTab === "string" ? search.recordTab.slice(0, 30) : undefined}
       />
     </Suspense>
   );

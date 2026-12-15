@@ -30,7 +30,12 @@ for (const directory of ["New Data", "Schools data"]) {
 paths.push(...found.filter((path) => !isIgnored(path)));
 const files = [];
 for (const path of paths.sort()) {
-  const bytes = await readFile(resolve(root, path));
+  const raw = await readFile(resolve(root, path));
+  // Git may check out generated TypeScript with CRLF on Windows. Compare its
+  // canonical LF text without touching generated files; source workbooks stay byte-exact.
+  const bytes = path.endsWith("-source.ts")
+    ? Buffer.from(raw.toString("utf8").replace(/\r\n/g, "\n"), "utf8")
+    : raw;
   files.push({
     path,
     bytes: bytes.byteLength,

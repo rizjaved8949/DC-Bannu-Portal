@@ -1,6 +1,7 @@
 import { z } from "zod";
 export const viewSchema = z.enum([
   "overview",
+  "attendance-dashboard",
   "records",
   "attendance",
   "names",
@@ -10,9 +11,15 @@ export const viewSchema = z.enum([
   "health",
   "offices",
   "staff",
+  "students",
   "reports",
   "submit",
   "accounts",
+  "map",
+  "inbox",
+  "review",
+  "complaints",
+  "field-app",
 ]);
 export type WorkspaceView = z.infer<typeof viewSchema>;
 export const genderSchema = z.enum(["Male", "Female"]);

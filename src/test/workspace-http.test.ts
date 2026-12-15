@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { handleWorkspaceRequest } from "@/lib/workspace/http.server";
+import { registerFixture } from "./register-fixture";
 import type { AccessContext } from "@/lib/auth/contracts";
 import type { RequestSupabase } from "@/lib/auth/supabase.server";
 const district = "10000000-0000-4000-8000-000000000001";
@@ -112,6 +113,130 @@ const post = (path: string, body: unknown, origin = "https://attendance.example"
     body: JSON.stringify(body),
   });
 describe("scoped workspace endpoints", () => {
+  it("validates source filters, rejects invented roles and verifies returned institution scopes", async () => {
+    const f = fixture({ ...registerFixture(), rows: [row], total: 1 });
+    expect(
+      (
+        await handleWorkspaceRequest(
+          get("register?kind=school&section=Female&size=10"),
+          f.dependencies,
+        )
+      ).status,
+    ).toBe(200);
+    for (const path of [
+      "register?role=dc",
+      "register?section=Mixed",
+      "register?size=1000",
+      "staff-register?match=everyone",
+    ])
+      expect((await handleWorkspaceRequest(get(path), f.dependencies)).status).toBe(400);
+    const outside = fixture({ ...registerFixture(), rows: [{ ...row, id: requestId }], total: 1 });
+    expect((await handleWorkspaceRequest(get("register"), outside.dependencies)).status).toBe(403);
+    const unmatched = fixture({
+      rows: [
+        {
+          id: user,
+          district_id: district,
+          name: "Unmatched source",
+          designation: null,
+          contact: null,
+          source_record: {},
+          institution_name: null,
+          institution_id: null,
+          sub_division: null,
+          tehsil: null,
+          source_rows: [{ id: user, serial: 1 }],
+        },
+      ],
+      total: 1,
+      source_total: 1,
+      repeated_rows: 0,
+      linked: 0,
+      unmatched: 1,
+      page: 1,
+      page_size: 10,
+    });
+    expect(
+      (await handleWorkspaceRequest(get("staff-register?match=unmatched"), unmatched.dependencies))
+        .status,
+    ).toBe(403);
+  });
+  it("protects complaint lists and history against foreign-institution responses", async () => {
+    const history = {
+      institution_id: requestId,
+      district_id: district,
+      rows: [],
+      total: 0,
+      page: 1,
+      page_size: 20,
+    };
+    const f = fixture(history);
+    expect(
+      (await handleWorkspaceRequest(get("complaint-history?id=" + requestId), f.dependencies))
+        .status,
+    ).toBe(403);
+    const noSession = fixture();
+    noSession.getUser.mockResolvedValue({ data: { user: null }, error: null } as never);
+    expect((await handleWorkspaceRequest(get("complaints"), noSession.dependencies)).status).toBe(
+      401,
+    );
+  });
+  it("denies cross-site complaint changes and malformed complaint fields", async () => {
+    const f = fixture();
+    expect(
+      (
+        await handleWorkspaceRequest(
+          post("complaint", {}, "https://attacker.example"),
+          f.dependencies,
+        )
+      ).status,
+    ).toBe(403);
+    expect(f.getUser).not.toHaveBeenCalled();
+    expect(
+      (await handleWorkspaceRequest(post("complaint", { role: "dc" }), f.dependencies)).status,
+    ).toBe(400);
+    expect(f.rpc.mock.calls.map(([name]) => name)).toEqual(["nwdcms_access_context"]);
+  });
+  it("returns only assigned complaint records and requires management permission for writes", async () => {
+    const complaint = {
+      id: requestId,
+      institution_id: institution,
+      district_id: district,
+      institution_name: "Source school",
+      kind: "school",
+      title: "Facilities issue",
+      description: "The school needs verified repair work.",
+      category: "Facilities",
+      priority: "Normal",
+      state: "open",
+      owner: null,
+      resolution: "",
+      version: 1,
+      created_at: "2026-12-15T08:00:00Z",
+      updated_at: "2026-12-15T08:00:00Z",
+      can_manage: false,
+    };
+    const f = fixture({ rows: [complaint], total: 1, page: 1, page_size: 20 });
+    expect((await handleWorkspaceRequest(get("complaints"), f.dependencies)).status).toBe(200);
+    const viewOnly = fixture(complaint);
+    expect(
+      (
+        await handleWorkspaceRequest(
+          post("complaint", {
+            institution_id: institution,
+            title: complaint.title,
+            description: complaint.description,
+            category: "Facilities",
+            priority: "Normal",
+            owner: null,
+            reason: "Register complaint",
+            request_id: requestId,
+          }),
+          viewOnly.dependencies,
+        )
+      ).status,
+    ).toBe(403);
+  });
   it("returns only assigned institution data with private responses", async () => {
     const f = fixture();
     const response = await handleWorkspaceRequest(get("institutions?kind=school"), f.dependencies);

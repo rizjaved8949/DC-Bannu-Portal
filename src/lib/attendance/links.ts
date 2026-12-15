@@ -12,3 +12,8 @@ export const formatAttendanceDate = (date: string) =>
     year: "numeric",
     timeZone: "Asia/Karachi",
   }).format(new Date(date + "T00:00:00+05:00"));
+export function reviewRangeStart(date: string, start: string) {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - 93);
+  return [d.toISOString().slice(0, 10), start].sort().at(-1)!;
+}

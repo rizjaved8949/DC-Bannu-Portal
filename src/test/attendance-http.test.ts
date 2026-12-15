@@ -73,6 +73,20 @@ const input = {
   ],
 };
 describe("named attendance endpoint security", () => {
+  it("uses a separate bounded RPC for the pending review queue", async () => {
+    const f = fixture({ rows: [], total: 0, page: 1, page_size: 20 });
+    const r = await handleAttendanceRequest(
+      get("days?from=2026-12-14&to=2026-12-15&review=true"),
+      f.deps,
+    );
+    expect(r.status).toBe(200);
+    expect(f.rpc).toHaveBeenLastCalledWith("nwdcms_att_review_days", {
+      p_from: "2026-12-14",
+      p_to: "2026-12-15",
+      p_institution_id: null,
+      p_page: 1,
+    });
+  });
   it("requires verified Auth before database access", async () => {
     const f = fixture();
     f.getUser.mockResolvedValue({ data: { user: null }, error: null });

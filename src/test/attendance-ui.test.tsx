@@ -68,7 +68,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-function show(data = roster) {
+function show(data = roster, initialType: "staff" | "student" = "staff") {
   const fetch = vi.fn(
     async (path: string, init?: RequestInit) =>
       new Response(
@@ -88,12 +88,26 @@ function show(data = roster) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <AttendanceWorkspace principal={principal} view="attendance" onDirty={dirty} />
+      <AttendanceWorkspace
+        principal={principal}
+        view="attendance"
+        initialType={initialType}
+        onDirty={dirty}
+      />
     </QueryClientProvider>,
   );
   return { fetch, dirty };
 }
 describe("simple daily attendance flow", () => {
+  it("opens the student tab directly with the class filter and student API query", async () => {
+    const f = show({ ...roster, rows: [], total: 0 }, "student");
+    await screen.findByLabelText("Class");
+    expect(screen.getByRole("button", { name: "Students (0)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(f.fetch.mock.calls.some(([path]) => path.includes("type=student"))).toBe(true);
+  });
   it("explains an overnight time error before review or saving", async () => {
     show();
     await screen.findByText("Teacher One");

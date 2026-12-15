@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AccountManagement } from "@/live/account-management";
 import { OperationalWorkspace } from "@/live/workspace-dashboard";
 import { officeInputSchema } from "@/lib/admin/contracts";
+import { registerFixture } from "./register-fixture";
 import type { AccessContext } from "@/lib/auth/contracts";
 const id = "10000000-0000-4000-8000-000000000001";
 const dc: AccessContext = {
@@ -32,7 +33,7 @@ function show(element: React.ReactNode) {
     "fetch",
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ rows: [], total: 0, page: 1, page_size: 20 }), {
+        new Response(JSON.stringify(registerFixture()), {
           headers: { "content-type": "application/json" },
         }),
     ),
@@ -72,7 +73,14 @@ describe("workspace access and form controls", () => {
   );
   it("gives the DC dashboard navigation to all district directories and incoming data", async () => {
     show(<OperationalWorkspace principal={dc} view="schools" />);
-    expect(screen.getByRole("link", { name: "Today’s attendance" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "District dashboard" })).toHaveAttribute(
+      "href",
+      "/?view=overview",
+    );
+    expect(screen.getAllByRole("link", { name: "Attendance dashboard" })[0]).toHaveAttribute(
+      "href",
+      "/?view=attendance-dashboard",
+    );
     expect(screen.getByRole("link", { name: "Administrative offices" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Daily records" })).toHaveAttribute(
       "href",

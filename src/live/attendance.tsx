@@ -27,7 +27,7 @@ import { StatusGlyph } from "@/components/dcms/status";
 import type { AccessContext } from "@/lib/auth/contracts";
 import { institutionSchema, pageSchema } from "@/lib/workspace/contracts";
 import * as c from "@/lib/attendance/contracts";
-import { attendanceLink, formatAttendanceDate } from "@/lib/attendance/links";
+import { attendanceLink, formatAttendanceDate, reviewRangeStart } from "@/lib/attendance/links";
 import { attendanceValueIssue } from "@/lib/attendance/validation";
 
 async function attendanceApi(path: string, body?: unknown): Promise<unknown> {
@@ -174,12 +174,14 @@ export function AttendanceWorkspace({
   institution: initialInstitution,
   day: initialDay,
   onDirty,
+  initialType = "staff",
 }: {
   principal: AccessContext;
   view: string;
   institution?: string | undefined;
   day?: string | undefined;
   onDirty: (v: boolean) => void;
+  initialType?: "staff" | "student";
 }) {
   const meta = useQuery({
     queryKey: ["attendance", principal.user_id, "meta"],
@@ -197,6 +199,7 @@ export function AttendanceWorkspace({
       initialDay={initialDay}
       meta={meta.data}
       onDirty={onDirty}
+      initialType={initialType}
     />
   );
 }
@@ -207,6 +210,7 @@ function AttendanceBody({
   initialDay,
   meta,
   onDirty,
+  initialType,
 }: {
   principal: AccessContext;
   view: string;
@@ -214,6 +218,7 @@ function AttendanceBody({
   initialDay?: string | undefined;
   meta: z.infer<typeof c.metaSchema>;
   onDirty: (v: boolean) => void;
+  initialType: "staff" | "student";
 }) {
   const own = principal.memberships.find(
     (m) => m.tenant_kind === "school" || m.tenant_kind === "hospital",
@@ -236,7 +241,7 @@ function AttendanceBody({
     [onDirty],
   );
   useEffect(() => () => onDirty(false), [onDirty]);
-  if (view === "overview")
+  if (view === "attendance-dashboard" || view === "overview")
     return (
       <Today
         principal={principal}
@@ -247,13 +252,14 @@ function AttendanceBody({
         ownKind={own?.tenant_kind}
       />
     );
-  if (view === "history")
+  if (view === "history" || view === "review")
     return (
       <AttendanceHistory
         principal={principal}
         meta={meta}
         date={day}
         institution={institution || undefined}
+        reviewOnly={view === "review"}
       />
     );
   if (view === "changes")
@@ -264,14 +270,22 @@ function AttendanceBody({
         <section className="panel att-select-institution">
           <div>
             <p className="page-eyebrow">Step 1</p>
-            <h2>Choose a school or health facility</h2>
+            <h2>
+              {initialType === "student" ? "Choose a school" : "Choose a school or health facility"}
+            </h2>
           </div>
           {institution ? (
             <button className="auth-secondary" disabled={dirty} onClick={() => setInstitution("")}>
               Choose another institution
             </button>
           ) : null}
-          {!institution && <InstitutionPicker principal={principal} onSelect={setInstitution} />}
+          {!institution && (
+            <InstitutionPicker
+              principal={principal}
+              onSelect={setInstitution}
+              onlyKind={initialType === "student" ? "school" : undefined}
+            />
+          )}
         </section>
       )}
       {institution ? (
@@ -300,6 +314,7 @@ function AttendanceBody({
             institution={institution}
             date={day}
             mode={view === "names" ? "names" : "mark"}
+            initialType={initialType}
             onDirty={markDirty}
           />
         </>
@@ -485,7 +500,7 @@ function Today({
       <section className="panel att-reference">
         <BookOpen />
         <div>
-          <h2>Looking for the old uploaded information?</h2>
+          <h2>District information and services</h2>
           <p>
             Your original school, hospital and staff registers are kept separately. Their totals are
             reference figures, not today’s attendance.
@@ -495,22 +510,25 @@ function Today({
             for attendance.
           </p>
         </div>
-        <a className="auth-secondary" href="/?view=records">
-          Open uploaded information
+        <a className="auth-secondary" href="/?view=overview">
+          Open management dashboard
           <ArrowRight size={17} />
         </a>
       </section>
     </div>
   );
 }
-function InstitutionPicker({
+export function InstitutionPicker({
   principal,
   onSelect,
+  onlyKind,
 }: {
   principal: AccessContext;
   onSelect: (id: string) => void;
+  onlyKind?: "school" | "hospital" | undefined;
 }) {
-  const [kind, setKind] = useState<"school" | "hospital">("school");
+  const [chosenKind, setKind] = useState<"school" | "hospital">("school");
+  const kind = onlyKind ?? chosenKind;
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const q = useQuery({
@@ -528,7 +546,7 @@ function InstitutionPicker({
     <div className="att-picker">
       <div className="att-filter-row">
         <div className="att-tabs" aria-label="Institution type">
-          {(["school", "hospital"] as const).map((k) => (
+          {(onlyKind ? [onlyKind] : (["school", "hospital"] as const)).map((k) => (
             <button
               key={k}
               className={kind === k ? "is-active" : ""}
@@ -594,14 +612,16 @@ function Roster({
   date,
   mode,
   onDirty,
+  initialType,
 }: {
   principal: AccessContext;
   institution: string;
   date: string;
   mode: "names" | "mark";
   onDirty: (v: boolean) => void;
+  initialType: "staff" | "student";
 }) {
-  const [type, setType] = useState<"staff" | "student">("staff");
+  const [type, setType] = useState<"staff" | "student">(initialType);
   const [classGroup, setClass] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -1665,18 +1685,20 @@ function AttendanceHistory({
   meta,
   date,
   institution: initialInstitution,
+  reviewOnly = false,
 }: {
   principal: AccessContext;
   meta: z.infer<typeof c.metaSchema>;
   date: string;
   institution?: string | undefined;
+  reviewOnly?: boolean;
 }) {
   const [institution, setInstitution] = useState(initialInstitution);
   const [choosing, setChoosing] = useState(false);
   const own = principal.memberships.some(
     (m) => m.tenant_kind === "school" || m.tenant_kind === "hospital",
   );
-  const [from, setFrom] = useState(date);
+  const [from, setFrom] = useState(reviewOnly ? reviewRangeStart(date, meta.start_date) : date);
   const [to, setTo] = useState(date);
   const [page, setPage] = useState(1);
   const [review, setReview] = useState<{
@@ -1685,7 +1707,7 @@ function AttendanceHistory({
   } | null>(null);
   const qc = useQueryClient();
   const q = useQuery({
-    queryKey: ["attendance", principal.user_id, "days", from, to, institution, page],
+    queryKey: ["attendance", principal.user_id, "days", from, to, institution, page, reviewOnly],
     queryFn: async () =>
       pageSchema(c.daySchema).parse(
         await attendanceApi(
@@ -1695,6 +1717,7 @@ function AttendanceHistory({
               to,
               page: String(page),
               ...(institution ? { institution } : {}),
+              ...(reviewOnly ? { review: "true" } : {}),
             }),
         ),
       ),
@@ -1706,8 +1729,12 @@ function AttendanceHistory({
       <section className="panel att-section">
         <div className="att-section-title">
           <div>
-            <h2>Daily attendance records</h2>
-            <p>Open a record to see each person. Saved work is visible even before it is sent.</p>
+            <h2>{reviewOnly ? "Attendance waiting for checking" : "Daily attendance records"}</h2>
+            <p>
+              {reviewOnly
+                ? "Only submitted records still waiting for checking appear here."
+                : "Open a record to see each person. Saved work is visible even before it is sent."}
+            </p>
           </div>
           <a className="auth-secondary" href={attendanceLink("attendance", institution)}>
             <ClipboardCheck size={18} />
@@ -1831,8 +1858,18 @@ function AttendanceHistory({
           </div>
           {!q.data.rows.length && (
             <section className="panel">
-              <Empty title="No attendance saved for these dates">
-                <p>Daily records will appear here as soon as attendance is saved.</p>
+              <Empty
+                title={
+                  reviewOnly
+                    ? "No attendance waiting for checking"
+                    : "No attendance saved for these dates"
+                }
+              >
+                <p>
+                  {reviewOnly
+                    ? "Submitted attendance will appear here when it needs checking."
+                    : "Daily records will appear here as soon as attendance is saved."}
+                </p>
                 <a className="auth-primary" href={attendanceLink("attendance", institution)}>
                   Mark attendance
                   <ArrowRight size={17} />

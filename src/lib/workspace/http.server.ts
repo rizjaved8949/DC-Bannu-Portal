@@ -4,6 +4,12 @@ import { createRequestSupabase, type RequestSupabase } from "@/lib/auth/supabase
 import { requirePrincipal } from "@/lib/auth/session.server";
 import { AuthFailure } from "@/lib/auth/contracts";
 import { canAccessInstitution } from "@/lib/auth/authorization";
+import {
+  registerFiltersSchema,
+  registerPageSchema,
+  staffFiltersSchema,
+  staffRegisterSchema,
+} from "./register";
 import { assertSameOrigin, privateResponse, readJsonBody } from "@/lib/auth/http-utils.server";
 import {
   genderSchema,
@@ -14,6 +20,13 @@ import {
   summarySchema,
   reviewReportSchema,
 } from "./contracts";
+import {
+  complaintSchema,
+  complaintState,
+  createComplaintSchema,
+  updateComplaintSchema,
+  complaintHistorySchema,
+} from "./complaints";
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 interface Dependencies {
@@ -27,12 +40,21 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
     const path = url.pathname;
     const read = [
       "/api/workspace/summary",
+      "/api/workspace/register",
+      "/api/workspace/staff-register",
       "/api/workspace/institutions",
       "/api/workspace/institution",
       "/api/workspace/staff",
       "/api/workspace/reports",
+      "/api/workspace/complaints",
+      "/api/workspace/complaint-history",
     ].includes(path);
-    const write = ["/api/workspace/submit", "/api/workspace/review"].includes(path);
+    const write = [
+      "/api/workspace/submit",
+      "/api/workspace/review",
+      "/api/workspace/complaint",
+      "/api/workspace/complaint-update",
+    ].includes(path);
     if (!read && !write) return privateResponse(json({ error: "not_found" }, 404));
     if (request.method !== (read ? "GET" : "POST"))
       return privateResponse(
@@ -67,7 +89,22 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
     let name: string;
     let args: Record<string, unknown> = {};
     let result: z.ZodType;
-    if (path.endsWith("/summary")) {
+    if (path.endsWith("/register") || path.endsWith("/staff-register")) {
+      const staff = path.endsWith("/staff-register");
+      const filters = Object.fromEntries(
+        [...url.searchParams].filter(([key]) => !["page", "size"].includes(key)),
+      );
+      name = staff ? "nwdcms_staff_view" : "nwdcms_register_view";
+      args = {
+        p_filters: (staff ? staffFiltersSchema : registerFiltersSchema).parse(filters),
+        p_page: page,
+        p_size: z.coerce
+          .number()
+          .refine((n) => [10, 20, 50].includes(n))
+          .parse(url.searchParams.get("size") ?? 20),
+      };
+      result = staff ? staffRegisterSchema : registerPageSchema;
+    } else if (path.endsWith("/summary")) {
       name = "nwdcms_workspace_summary";
       result = summarySchema;
     } else if (path.endsWith("/institutions")) {
@@ -98,6 +135,27 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
           .parse(url.searchParams.get("status")),
       };
       result = pageSchema(reportSchema);
+    } else if (path.endsWith("/complaints")) {
+      name = "nwdcms_read_complaints";
+      args = {
+        p_page: page,
+        p_search: search,
+        p_state: complaintState.nullable().parse(url.searchParams.get("state")),
+      };
+      result = pageSchema(complaintSchema);
+    } else if (path.endsWith("/complaint-history")) {
+      name = "nwdcms_complaint_history";
+      args = { p_id: z.uuid().parse(url.searchParams.get("id")), p_page: page };
+      result = complaintHistorySchema;
+    } else if (path.endsWith("/complaint") || path.endsWith("/complaint-update")) {
+      const create = path.endsWith("/complaint");
+      name = create ? "nwdcms_create_complaint" : "nwdcms_update_complaint";
+      args = {
+        p_input: (create ? createComplaintSchema : updateComplaintSchema).parse(
+          await readJsonBody(request, 32768),
+        ),
+      };
+      result = complaintSchema;
     } else {
       const raw = await readJsonBody(request);
       const input = reviewReportSchema.parse(raw);
@@ -111,7 +169,7 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
       const status =
         code === "42501"
           ? 403
-          : code === "23505"
+          : code === "23505" || code === "P1003"
             ? 409
             : ["22023", "23514", "23502", "22P02"].includes(code)
               ? 400
@@ -148,24 +206,35 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
       );
     if (name !== "nwdcms_workspace_summary") {
       const value = validated.data as Record<string, unknown>;
-      const records = (Array.isArray(value["rows"]) ? value["rows"] : [value]) as Record<
-        string,
-        unknown
-      >[];
+      const records = (
+        name === "nwdcms_complaint_history"
+          ? [value]
+          : Array.isArray(value["rows"])
+            ? value["rows"]
+            : [value]
+      ) as Record<string, unknown>[];
       for (const row of records) {
         const district = String(row["district_id"]);
-        const staff = name === "nwdcms_read_staff";
+        const staff = name === "nwdcms_read_staff" || name === "nwdcms_staff_view";
         const report = name.includes("report");
+        const complaint = name.includes("complaint");
         const id = String(
-          staff ? (row["institution_id"] ?? district) : report ? row["institution_id"] : row["id"],
+          staff
+            ? (row["institution_id"] ?? district)
+            : report || complaint
+              ? row["institution_id"]
+              : row["id"],
         );
-        const permission = staff
-          ? "personnel.read"
-          : name === "nwdcms_review_report"
-            ? "attendance.approve"
-            : report
-              ? "attendance.read"
-              : "institutions.read";
+        const permission =
+          complaint && write
+            ? "institutions.manage"
+            : staff
+              ? "personnel.read"
+              : name === "nwdcms_review_report"
+                ? "attendance.approve"
+                : report
+                  ? "attendance.read"
+                  : "institutions.read";
         const ownOffice =
           row["kind"] === "office" &&
           principal.memberships.some(

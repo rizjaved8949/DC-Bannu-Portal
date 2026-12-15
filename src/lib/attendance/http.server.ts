@@ -88,6 +88,8 @@ export async function handleAttendanceRequest(
           z.enum(["true", "false"]).parse(q.get("inactive") ?? "false") === "true",
       };
     } else if (route === "days") {
+      if (z.enum(["true", "false"]).parse(q.get("review") ?? "false") === "true")
+        name = "review_days";
       schema = pageSchema(c.daySchema);
       args = {
         p_from: c.dateSchema.parse(q.get("from")),

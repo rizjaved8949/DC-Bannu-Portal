@@ -35,7 +35,22 @@ const cookie = headers.map((header: string) => header.split(";")[0]).join("; ");
 const home = await handler.fetch(new Request(origin + "/", { headers: { cookie } }), context);
 assert.equal(home.status, 200);
 const html = await home.text();
-assert.ok(html.includes("Today’s attendance"));
+assert.ok(html.includes("District dashboard"));
+assert.ok(html.includes("Attendance dashboard"));
+assert.ok(html.includes("District management system"));
+assert.ok(!html.includes("District attendance management"));
+for (const label of [
+  "Facilities &amp; map",
+  "Reports inbox",
+  "Review queue",
+  "Complaints",
+  "Field app",
+  "Staff",
+  "Mark attendance",
+  "Names for attendance",
+  "Change requests",
+])
+  assert.ok(html.includes(label), `Missing live navigation: ${label}`);
 assert.ok(html.includes("Daily records"));
 assert.ok(!html.includes('type="file"'));
 assert.ok(!html.includes(dc.password));
@@ -51,6 +66,32 @@ const summaryResponse = await handler.fetch(
 );
 assert.equal(summaryResponse.status, 200);
 assert.equal((await summaryResponse.json()).institutions, 1280);
+for (const path of [
+  "/api/workspace/complaints",
+  `/api/attendance/days?from=${meta.today}&to=${meta.today}&review=true`,
+]) {
+  const result = await handler.fetch(new Request(origin + path, { headers: { cookie } }), context);
+  assert.equal(result.status, 200);
+  const page = await result.json();
+  assert.ok(Array.isArray(page.rows));
+  assert.equal(page.page_size, 20);
+}
+for (const [path, total] of [
+  ["/api/workspace/register?kind=school&size=10", 950],
+  ["/api/workspace/register?kind=hospital&size=10", 330],
+  ["/api/workspace/staff-register?size=10", 1870],
+] as const) {
+  const result = await handler.fetch(new Request(origin + path, { headers: { cookie } }), context);
+  assert.equal(result.status, 200);
+  const data = await result.json();
+  assert.equal(data.total, total);
+  assert.equal(data.page_size, 10);
+  assert.equal(data.rows.length, 10);
+  if (path.includes("staff-register")) {
+    assert.equal(data.source_total, 1871);
+    assert.equal(data.repeated_rows, 1);
+  }
+}
 const out = await handler.fetch(
   new Request(origin + "/api/auth/logout", { method: "POST", headers: { origin, cookie } }),
   context,

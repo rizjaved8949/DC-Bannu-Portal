@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
@@ -19,6 +19,10 @@ import {
   Send,
   Search,
   MapPin,
+  MapPinned,
+  ClipboardCheck,
+  MessageSquareWarning,
+  Smartphone,
   History as HistoryIcon,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -39,6 +43,14 @@ import {
 import { AccountManagement } from "./account-management";
 import { PageHeader } from "./page-header";
 import { AttendanceWorkspace } from "./attendance";
+import { DistrictDashboard } from "./district-dashboard";
+import { ReferenceRegister } from "./reference-register";
+import { ReferenceStaff } from "./reference-staff";
+import { Students } from "./students";
+import { sourceFieldLabel, sourceFieldValue } from "@/lib/workspace/source-fields";
+import { DistrictOperations } from "./district-operations";
+import { Complaints } from "./complaints";
+const FacilityMap = lazy(() => import("./facility-map"));
 import { attendanceLink } from "@/lib/attendance/links";
 
 async function api(path: string, body?: unknown): Promise<unknown> {
@@ -147,12 +159,14 @@ export function OperationalWorkspace({
   initialSearch = "",
   institution,
   day,
+  recordTab,
 }: {
   principal: AccessContext;
   view: WorkspaceView;
   initialSearch?: string;
   institution?: string | undefined;
   day?: string | undefined;
+  recordTab?: string | undefined;
 }) {
   const workspaceClient = useQueryClient();
   const [dirty, setDirty] = useState(false);
@@ -165,6 +179,10 @@ export function OperationalWorkspace({
   const own = principal.memberships.find(
     (m) => m.tenant_kind === "school" || m.tenant_kind === "hospital",
   );
+  const [mapKind, setMapKind] = useState<"school" | "hospital">(
+    own?.tenant_kind === "hospital" ? "hospital" : "school",
+  );
+  const [staffTab, setStaffTab] = useState(own?.tenant_kind === "school" ? "names" : "source");
   const summary = useQuery({
     queryKey: ["workspace", principal.user_id, "summary"],
     queryFn: async () => summarySchema.parse(await api("summary")),
@@ -172,12 +190,18 @@ export function OperationalWorkspace({
     retry: 1,
   });
   const navigation = [
-    { id: "overview", label: "Today’s attendance", icon: LayoutDashboard, group: "Daily work" },
-    { id: "attendance", label: "Mark attendance", icon: CheckCircle2 },
-    { id: "names", label: "Names for attendance", icon: Users },
-    { id: "history", label: "Daily records", icon: Inbox },
-    { id: "changes", label: "Change requests", icon: ShieldCheck },
-    { id: "records", label: "Uploaded information", icon: Building2, group: "Saved information" },
+    {
+      id: "overview",
+      label: district
+        ? "District dashboard"
+        : office
+          ? "Office dashboard"
+          : "Institution dashboard",
+      icon: LayoutDashboard,
+      group: "Management",
+    },
+    { id: "map", label: "Facilities & map", icon: MapPinned },
+    { id: "records", label: "Uploaded information", icon: Building2, group: "District registers" },
     ...(district || office
       ? [
           { id: "schools", label: "Schools", icon: GraduationCap },
@@ -191,18 +215,59 @@ export function OperationalWorkspace({
           },
         ]),
     ...(district ? [{ id: "offices", label: "Administrative offices", icon: Building2 }] : []),
-    ...(district || office || own?.tenant_kind === "hospital"
-      ? [{ id: "staff", label: "Uploaded health staff", icon: Users }]
+    { id: "staff", label: "Staff", icon: Users },
+    ...(!own || own.tenant_kind === "school"
+      ? [{ id: "students", label: "Students", icon: GraduationCap }]
       : []),
     { id: "reports", label: "Earlier totals", icon: HistoryIcon },
+    { id: "inbox", label: "Reports inbox", icon: Inbox, group: "Daily operations" },
+    { id: "review", label: "Review queue", icon: ClipboardCheck },
+    { id: "complaints", label: "Complaints", icon: MessageSquareWarning },
+    { id: "field-app", label: "Field app", icon: Smartphone },
+    {
+      id: "attendance-dashboard",
+      label: "Attendance dashboard",
+      icon: CheckCircle2,
+      group: "Attendance portal",
+    },
+    { id: "attendance", label: "Mark attendance", icon: CheckCircle2 },
+    { id: "names", label: "Names for attendance", icon: Users },
+    { id: "history", label: "Daily records", icon: Inbox },
+    { id: "changes", label: "Change requests", icon: ShieldCheck },
     ...(canOpenAccountManagement(principal)
       ? [{ id: "accounts", label: "Account management", icon: Settings2, group: "Administration" }]
       : []),
   ];
   const titles: Record<WorkspaceView, [string, string]> = {
+    students: [
+      "Students",
+      "Original school enrollment totals and real student attendance lists by class.",
+    ],
+    map: ["Facilities & map", "Find institutions on the map and open their original records."],
+    inbox: [
+      "Reports inbox",
+      "Incoming daily attendance and earlier reports from your institutions.",
+    ],
+    review: ["Review queue", "Submitted attendance and correction requests waiting for checking."],
+    complaints: [
+      "Complaints",
+      "Record and track institution issues, actions and resolution history.",
+    ],
+    "field-app": [
+      "Field app",
+      "A simple workspace for marking and sending daily attendance from the field.",
+    ],
     overview: [
-      "Today’s attendance",
-      "See who is present and which institutions have sent attendance.",
+      district ? "District dashboard" : office ? "Office dashboard" : "Institution dashboard",
+      district
+        ? "All original district records, schools, health facilities and people in one place."
+        : office
+          ? "Original records and services for the institutions assigned to your office."
+          : "Your institution’s original information and services.",
+    ],
+    "attendance-dashboard": [
+      "Attendance dashboard",
+      "Daily staff and student attendance, submissions and requests for checking.",
     ],
     attendance: [
       "Mark attendance",
@@ -231,8 +296,8 @@ export function OperationalWorkspace({
     ],
     offices: ["Administrative offices", "View district offices and their account status."],
     staff: [
-      "Health staff register",
-      "Named staff from the source HR returns, limited to your authorized institutions.",
+      "Staff",
+      "Original staff profiles and attendance name lists for your authorized institutions.",
     ],
     reports: [
       "Earlier totals",
@@ -257,7 +322,7 @@ export function OperationalWorkspace({
         </span>
         <div>
           <strong>NWD Connect</strong>
-          <small>District monitoring</small>
+          <small>District management system</small>
         </div>
       </a>
 
@@ -267,7 +332,7 @@ export function OperationalWorkspace({
             {item.group && <p className="live-nav-label">{item.group}</p>}
             <a
               key={item.id}
-              href={item.id === "overview" ? "/" : `/?view=${item.id}`}
+              href={`/?view=${item.id}`}
               title={item.label}
               aria-current={view === item.id ? "page" : undefined}
             >
@@ -365,7 +430,17 @@ export function OperationalWorkspace({
             </button>
           </form>
         </header>
-        <main className="live-main" id="main-content">
+        <main
+          className="live-main"
+          id="main-content"
+          data-dept={
+            view === "schools" || view === "students"
+              ? "edu"
+              : view === "health"
+                ? "health"
+                : undefined
+          }
+        >
           <header className="live-page-header">
             <PageHeader title={title[0]} description={title[1]} />
             <div className="live-header-actions">
@@ -392,35 +467,113 @@ export function OperationalWorkspace({
               </button>
             </div>
           </header>
-          <div className="att-area-switch" aria-label="Information area">
+          <div className="att-area-switch" aria-label="Dashboard navigation">
             <a
-              href="/"
+              href="/?view=overview"
               aria-current={
-                ["overview", "attendance", "submit", "names", "history", "changes"].includes(view)
-                  ? "page"
-                  : undefined
-              }
-            >
-              <CheckCircle2 size={18} />
-              Daily attendance
-            </a>
-            <a
-              href="/?view=records"
-              aria-current={
-                ["records", "schools", "health", "staff", "offices", "reports"].includes(view)
+                [
+                  "overview",
+                  "records",
+                  "schools",
+                  "health",
+                  "staff",
+                  "students",
+                  "offices",
+                  "reports",
+                  "map",
+                  "inbox",
+                  "review",
+                  "complaints",
+                ].includes(view)
                   ? "page"
                   : undefined
               }
             >
               <Building2 size={18} />
-              Uploaded information
+              Management dashboard
+            </a>
+            <a
+              href="/?view=attendance-dashboard"
+              aria-current={
+                [
+                  "attendance-dashboard",
+                  "attendance",
+                  "submit",
+                  "names",
+                  "history",
+                  "changes",
+                  "field-app",
+                ].includes(view)
+                  ? "page"
+                  : undefined
+              }
+            >
+              <CheckCircle2 size={18} />
+              Attendance dashboard
             </a>
           </div>
           {!currentAllowed ? (
             <Empty title="This section is outside your workspace">
               Use the navigation to open one of your authorized sections.
             </Empty>
-          ) : ["overview", "attendance", "submit", "names", "history", "changes"].includes(view) ? (
+          ) : view === "map" ? (
+            <div className="att-stack">
+              {!own && (
+                <div className="att-tabs" aria-label="Map institution type">
+                  {(["school", "hospital"] as const).map((k) => (
+                    <button
+                      key={k}
+                      aria-pressed={mapKind === k}
+                      className={mapKind === k ? "is-active" : ""}
+                      onClick={() => setMapKind(k)}
+                    >
+                      {k === "school" ? "Schools" : "Health facilities"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <InstitutionDirectory
+                key={mapKind}
+                principal={principal}
+                kind={mapKind}
+                initialSearch={initialSearch}
+                showMap
+              />
+            </div>
+          ) : view === "inbox" || view === "review" || view === "field-app" ? (
+            <DistrictOperations
+              key={view}
+              principal={principal}
+              view={view}
+              institution={institution}
+              day={day}
+              onDirty={setDirty}
+              savedReports={<Reports principal={principal} />}
+            />
+          ) : view === "complaints" ? (
+            <Complaints principal={principal} />
+          ) : view === "overview" ? (
+            summary.isPending ? (
+              <Loading />
+            ) : summary.isError ? (
+              <ErrorState message={summary.error.message} retry={() => void summary.refetch()} />
+            ) : (
+              <>
+                <DistrictDashboard
+                  summary={summary.data}
+                  principal={principal}
+                  incoming={<Reports principal={principal} compact />}
+                />
+              </>
+            )
+          ) : [
+              "attendance-dashboard",
+              "attendance",
+              "submit",
+              "names",
+              "history",
+              "changes",
+            ].includes(view) ? (
             <AttendanceWorkspace
               principal={principal}
               view={view}
@@ -454,9 +607,9 @@ export function OperationalWorkspace({
                       href: "health",
                     },
                     {
-                      label: "Named health staff",
+                      label: "HR source rows",
                       value: summary.data.named_staff,
-                      detail: "Original HR source records",
+                      detail: "Original rows, including entries awaiting verification",
                       icon: Users,
                       tone: "staff",
                       href: "staff",
@@ -509,22 +662,93 @@ export function OperationalWorkspace({
                       totals do not mean individual student names have already been added.
                     </p>
                   </div>
-                  <a className="auth-secondary" href="/">
-                    Go to daily attendance
+                  <a className="auth-secondary" href="/?view=attendance-dashboard">
+                    Go to attendance dashboard
                     <ArrowUpRight size={17} />
                   </a>
                 </section>
               </>
             )
-          ) : view === "schools" || view === "health" || view === "offices" ? (
+          ) : view === "students" ? (
+            <Students
+              principal={principal}
+              institution={institution}
+              initialSearch={initialSearch}
+              dirty={dirty}
+              onDirty={setDirty}
+            />
+          ) : view === "schools" || view === "health" ? (
+            <ReferenceRegister
+              key={view}
+              principal={principal}
+              kind={view === "schools" ? "school" : "hospital"}
+              initialSearch={initialSearch}
+              institution={institution}
+              recordTab={recordTab}
+              onDirty={setDirty}
+            />
+          ) : view === "offices" ? (
             <InstitutionDirectory
               key={view}
               principal={principal}
-              kind={view === "schools" ? "school" : view === "health" ? "hospital" : "office"}
+              kind="office"
               initialSearch={initialSearch}
             />
           ) : view === "staff" ? (
-            <StaffDirectory principal={principal} />
+            <div className="att-stack">
+              <div className="att-tabs" aria-label="Staff sections">
+                {(!own || own.tenant_kind === "hospital") && (
+                  <button
+                    className={staffTab === "source" ? "is-active" : ""}
+                    aria-pressed={staffTab === "source"}
+                    disabled={dirty}
+                    onClick={() => setStaffTab("source")}
+                  >
+                    Uploaded staff profiles
+                  </button>
+                )}
+                <button
+                  className={staffTab === "names" ? "is-active" : ""}
+                  aria-pressed={staffTab === "names"}
+                  disabled={dirty}
+                  onClick={() => setStaffTab("names")}
+                >
+                  Attendance name lists
+                </button>
+                {(!own || own.tenant_kind === "school") && (
+                  <button
+                    className={staffTab === "schools" ? "is-active" : ""}
+                    aria-pressed={staffTab === "schools"}
+                    disabled={dirty}
+                    onClick={() => setStaffTab("schools")}
+                  >
+                    School staffing & heads
+                  </button>
+                )}
+              </div>
+              {staffTab === "source" ? (
+                <ReferenceStaff
+                  principal={principal}
+                  institution={institution}
+                  onDirty={setDirty}
+                />
+              ) : staffTab === "schools" ? (
+                <ReferenceRegister
+                  principal={principal}
+                  kind="school"
+                  initialSearch={initialSearch}
+                  onDirty={setDirty}
+                />
+              ) : (
+                <AttendanceWorkspace
+                  principal={principal}
+                  view="names"
+                  institution={institution}
+                  day={day}
+                  onDirty={setDirty}
+                />
+              )}
+            </div>
           ) : view === "reports" ? (
             <Reports principal={principal} />
           ) : (
@@ -584,10 +808,12 @@ function InstitutionDirectory({
   principal,
   kind,
   initialSearch,
+  showMap = false,
 }: {
   principal: AccessContext;
   kind: "school" | "hospital" | "office";
   initialSearch?: string;
+  showMap?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const search = useSearch(initialSearch);
@@ -633,6 +859,7 @@ function InstitutionDirectory({
         <ErrorState message={query.error.message} retry={() => void query.refetch()} />
       ) : (
         <>
+          {showMap && <FacilityLocations institutions={query.data.rows} onOpen={setSelected} />}
           {!query.data.rows.length ? (
             <Empty title="No matching institutions">
               Try another search or gender filter. Offices see only their assigned institutions.
@@ -714,46 +941,61 @@ function InstitutionDirectory({
     </section>
   );
 }
-const fieldNames: Record<string, string> = {
-  emis: "School EMIS code",
-  level: "School level",
-  gender: "Gender",
-  village: "Village",
-  status: "Source status",
-  statusText: "Status in source",
-  reason: "Reason / explanation",
-  students: "Students enrolled",
-  teachers: "Teachers on register",
-  principal: "Head of institution",
-  lat: "Latitude",
-  lng: "Longitude",
-  deoRemark: "District education office remarks",
-  type: "Facility category",
-  typeText: "Category in source",
-  subDivision: "Sub-division",
-  tehsil: "Tehsil",
-  unionCouncil: "Union council",
-  closureCause: "Closure category",
-  remarks: "Remarks",
-  doctorsSanctioned: "Doctor posts sanctioned",
-  doctorsFilled: "Doctor posts filled",
-  paramedicsSanctioned: "Paramedic posts sanctioned",
-  paramedicsFilled: "Paramedic posts filled",
-  supportSanctioned: "Support posts sanctioned",
-  supportFilled: "Support posts filled",
-  opd: "Outpatient service",
-  emergency: "Emergency service",
-  labourRoom: "Labour room",
-  laboratory: "Laboratory",
-  epi: "Immunization service",
-  functionalRemarks: "Service remarks",
-  closedSince: "Closed since",
-  securityIssue: "Security issue",
-  staffStatus: "Staff status",
-  buildingStatus: "Building status",
-  code: "Facility code",
-  name: "Registered name",
-};
+function FacilityLocations({
+  institutions,
+  onOpen,
+}: {
+  institutions: Institution[];
+  onOpen: (i: Institution) => void;
+}) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const points = useMemo(
+    () =>
+      institutions.flatMap((institution) => {
+        const lat = institution.source_record?.["lat"],
+          lng = institution.source_record?.["lng"];
+        return typeof lat === "number" &&
+          typeof lng === "number" &&
+          Number.isFinite(lat) &&
+          Number.isFinite(lng) &&
+          Math.abs(lat) <= 90 &&
+          Math.abs(lng) <= 180
+          ? [{ institution, lat, lng }]
+          : [];
+      }),
+    [institutions],
+  );
+  return (
+    <section className="operations-map">
+      <div className="att-section-title">
+        <div>
+          <h2>Recorded facility locations</h2>
+          <p>
+            {points.length} of {institutions.length} institutions on this page have recorded
+            coordinates. Use search or Next to view more.
+          </p>
+        </div>
+      </div>
+      {points.length ? (
+        mounted ? (
+          <Suspense fallback={<Loading />}>
+            <FacilityMap points={points} onOpen={onOpen} />
+          </Suspense>
+        ) : (
+          <Loading />
+        )
+      ) : (
+        <Empty title="No recorded locations on this page">
+          The institutions are still listed below. Their locations have not been estimated.
+        </Empty>
+      )}
+      <p className="live-source-note">
+        S = School · H = Health facility. Select a pin to open its uploaded details.
+      </p>
+    </section>
+  );
+}
 function InstitutionDetails({
   institution,
   onClose,
@@ -775,26 +1017,12 @@ function InstitutionDetails({
           {institution.office_name ?? "District administration"}
         </DialogDescription>
         <dl className="live-detail-grid">
-          {Object.entries(institution.source_record ?? {})
-            .filter(([key]) => fieldNames[key])
-            .map(([key, value]) => (
-              <div key={key}>
-                <dt>{fieldNames[key]}</dt>
-                <dd>
-                  {key === "gender" && value === "Boys"
-                    ? "Male"
-                    : key === "gender" && value === "Girls"
-                      ? "Female"
-                      : value === null
-                        ? "Not stated"
-                        : typeof value === "boolean"
-                          ? value
-                            ? "Available"
-                            : "Not available"
-                          : String(value)}
-                </dd>
-              </div>
-            ))}
+          {Object.entries(institution.source_record ?? {}).map(([key, value]) => (
+            <div key={key}>
+              <dt>{sourceFieldLabel(key)}</dt>
+              <dd>{sourceFieldValue(key, value)}</dd>
+            </div>
+          ))}
         </dl>
         {institution.source_record === null && (
           <p className="live-muted">
@@ -961,8 +1189,8 @@ function Reports({ principal, compact = false }: { principal: AccessContext; com
     <section className="panel live-directory">
       <div className="live-section-heading">
         <div>
-          <p className="page-eyebrow">{compact ? "Latest activity" : "Saved reports"}</p>
-          <h2>{compact ? "Recent incoming reports" : "Earlier summary reports"}</h2>
+          <p className="page-eyebrow">{compact ? "Saved information" : "Saved reports"}</p>
+          <h2>{compact ? "Saved summary reports" : "Earlier summary reports"}</h2>
         </div>
         {compact && (
           <a className="live-text-link" href="/?view=reports">

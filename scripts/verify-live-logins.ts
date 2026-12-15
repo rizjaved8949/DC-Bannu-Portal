@@ -163,6 +163,20 @@ for (const sample of [
   assert.equal(summary.schools, expectedSchools);
   assert.equal(summary.hospitals, expectedHealth);
   if (sample.kind === "district") assert.equal(summary.named_staff, 1871);
+  const registerResponse = await call("/api/workspace/register?size=10");
+  assert.equal(registerResponse.status, 200);
+  const register = await registerResponse.json();
+  assert.equal(register.total, expectedSchools + expectedHealth);
+  assert.equal(register.snapshot.schools, expectedSchools);
+  assert.equal(register.snapshot.hospitals, expectedHealth);
+  assert.equal(register.page_size, 10);
+  if (sample.kind === "office")
+    assert.ok(register.rows.every((r: { section: string }) => r.section === sample.section));
+  if (sample.kind === "school" || sample.kind === "hospital")
+    assert.ok(register.rows.every((r: { id: string }) => r.id === sample.tenant));
+  const staffRegisterResponse = await call("/api/workspace/staff-register?match=unmatched&size=10");
+  assert.equal(staffRegisterResponse.status, 200);
+  assert.equal((await staffRegisterResponse.json()).total, sample.kind === "district" ? 236 : 0);
   for (const kind of ["school", "hospital"]) {
     const response = await call("/api/workspace/institutions?kind=" + kind);
     assert.equal(response.status, 200);

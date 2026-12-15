@@ -46,7 +46,7 @@ def frame(canvas, doc):
     canvas.rect(0, height-8, width, 8, fill=1, stroke=0)
     canvas.setFont('SegoeBold', 8)
     canvas.setFillColor(MUTED)
-    canvas.drawString(36, height-28, 'NWD CONNECT  /  DISTRICT ATTENDANCE MANAGEMENT')
+    canvas.drawString(36, height-28, 'NWD CONNECT  /  DISTRICT MANAGEMENT SYSTEM')
     canvas.setStrokeColor(LINE)
     canvas.line(36, 32, width-36, 32)
     canvas.setFont('Segoe', 8)
