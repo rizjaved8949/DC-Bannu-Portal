@@ -1,6 +1,7 @@
 """Build private, complete account PDFs from successfully saved credentials only."""
 import csv
 import json
+import re
 import shutil
 import subprocess
 from datetime import datetime, timezone, timedelta
@@ -111,7 +112,7 @@ guide += [p('Who can do what', 'h1'), table([
     ['School', 'Its own school workspace only. No access to other schools, hospitals or office account management.'],
     ['Hospital / health facility', 'Its own health facility workspace only. No access to other institutions or office account management.'],
 ], [145, 378]), PageBreak(), p('Accounts and everyday administration', 'title')]
-guide += [p('Verified setup', 'h2'), p('1 Deputy Commissioner account, 2 designated office accounts, 950 school accounts and 330 health-facility accounts. Each account has its own readable password: two familiar words, hyphens, six digits and an exclamation mark. Type capital letters and punctuation exactly as printed. Passwords were checked against the real Supabase account before this issue.'),
+guide += [p('Verified setup', 'h2'), p('1 Deputy Commissioner account, 2 designated office accounts, 950 school accounts and 330 health-facility accounts. Each account has its own readable password: three familiar words, hyphens, one digit and an exclamation mark. Type capital letters and punctuation exactly as printed. Passwords were checked against the real Supabase account before this issue.'),
     p('Office assignments', 'h2'), p('The initial DC allocation contains 717 male-office institutions (472 schools and 245 health facilities) and 560 female-office institutions (478 schools and 82 health facilities). These are stored as explicit database assignments. Three health facilities with unspecified classification remain under DC review; their own logins still work.'),
     p('Creating a new office or institution login', 'h2'), p('The DC opens Account management from the sidebar, creates an office, then chooses Create login in the office directory. To let an office manage a school or hospital, the DC chooses Assign office on that institution. Office users can then create institution logins inside their assigned directory. Newly issued passwords appear once: save them privately.'),
     p('Forgotten passwords and inactive accounts', 'h2'), p('Contact the supervising office or DC. An authorized administrator selects Reset password, gives a reason, reviews and confirms. The old password is replaced. Activate/Deactivate controls access without deleting source records. Update privately held credential documents after a reset.'),
@@ -126,7 +127,7 @@ SimpleDocTemplate(str(guide_path), pagesize=A4, rightMargin=36, leftMargin=36, t
 width, height = landscape(A4)
 master = [p('Account login directory', 'title'), p('PRIVATE ADMINISTRATOR MASTER COPY', 'h1'),
     p('1,283 Supabase accounts | 950 schools | 330 health facilities | 2 offices | 1 Deputy Commissioner'),
-    p('This directory contains current readable passwords verified against the existing Supabase accounts. It replaces earlier login PDFs. Each password is different and case-sensitive: two familiar words, hyphens, six digits and an exclamation mark. Later account resets invalidate that row.'),
+    p('This directory contains current readable passwords verified against the existing Supabase accounts. It replaces earlier login PDFs. Each password is different and case-sensitive: three familiar words, hyphens, one digit and an exclamation mark. Later account resets invalidate that row.'),
     p('Sign in at https://nwdconnect.vercel.app/login. If the new interface is not visible yet, wait for the final Vercel deployment.'),
     p('All accounts use usernames, not email addresses. The login tab changes instructions only; the database determines each account scope.'), Spacer(1, 8),
     p('District and office credentials', 'h2')]
@@ -165,6 +166,9 @@ for username in list(expected)+[dc['username']]+[office['username'] for office i
     if username not in text:raise SystemExit('A username is missing from the final PDF.')
 for password in all_passwords:
     if password not in text:raise SystemExit('A saved credential is missing from the final PDF. No passwords printed.')
+for account in rotation['accounts']:
+    if not re.search(re.escape(account['username'])+r'\s+'+re.escape(account['password']),text):
+        raise SystemExit('A username/password pairing differs from the verified issue. No credentials printed.')
 for path in [guide_path, master_path]:
     doc=fitz.open(path)
     for page in doc:
@@ -182,10 +186,13 @@ for path in [guide_path, master_path]:
                 for line in block.get('lines',[]):
                     for span in line.get('spans',[]):
                         if span['text'].strip() in set(all_passwords):
-                            page.add_redact_annot(fitz.Rect(span['bbox']),text='Sample-Login-123456!',fontname='cour',fontsize=9,fill=(.93,.96,.94),text_color=(.1,.2,.16))
+                            page.add_redact_annot(fitz.Rect(span['bbox']),text='Sample-Login-Guide7!',fontname='cour',fontsize=9,fill=(.93,.96,.94),text_color=(.1,.2,.16))
             page.apply_redactions()
         preview_pdf=PREVIEW/'redacted-login-layout.pdf'
         doc.save(preview_pdf)
+        sanitized='\n'.join(page.get_text() for page in fitz.open(preview_pdf))
+        if any(password in sanitized for password in all_passwords):
+            raise SystemExit('A real password remains in the layout preview. Do not share it.')
     else:
         preview_pdf=path
     for index in sorted(set([0,min(1,len(doc)-1),len(doc)//2,len(doc)-1])):
@@ -196,4 +203,6 @@ print('All 1283 usernames and unique saved passwords verified in the private PDF
 
 for path in [guide_path, master_path]:
     shutil.copyfile(path, ROOT/'output'/path.name)
+    if path.read_bytes()!=(ROOT/'output'/path.name).read_bytes():
+        raise SystemExit('Root output and PDF output copies differ.')
 print('Updated both output/ and output/pdf/ copies with the same verified issue.')

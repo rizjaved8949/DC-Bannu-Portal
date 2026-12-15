@@ -792,7 +792,7 @@ export function OperationalWorkspace({
         </DialogContent>
       </Dialog>
       <Dialog open={mobile} onOpenChange={setMobile}>
-        <DialogContent className="live-nav-drawer">
+        <DialogContent className="live-nav-drawer translate-x-0 translate-y-0">
           <DialogTitle className="sr-only">Workspace navigation</DialogTitle>
           <DialogDescription className="sr-only">
             Open an authorized section of your workspace.

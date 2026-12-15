@@ -31,6 +31,7 @@
     "verify:attendance:database": "python scripts/verify-attendance-database.py",
     "activate:district": "node --env-file-if-exists=.env scripts/activate-district.ts",
     "test:accounts:live": "node --env-file-if-exists=.env scripts/verify-live-logins.ts",
+    "test:accounts:web": "node scripts/verify-all-web-logins.ts",
     "verify:accounts:data": "python scripts/verify-account-data.py",
     "pdf:logins": "python scripts/build_login_pdfs.py",
     "passwords:readable": "python scripts/rotate-readable-passwords.py",

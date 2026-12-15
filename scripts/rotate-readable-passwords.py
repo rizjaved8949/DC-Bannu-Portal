@@ -51,8 +51,8 @@ def atomic_json(path,value):
 words=json.loads((ROOT/'src/lib/admin/password-words.json').read_text(encoding='utf-8'))
 assert len(set(words))==len(words) and all(re.fullmatch('[A-Z][a-z]{4,}',word) for word in words)
 def password():
-    first,second=secrets.SystemRandom().sample(words,2)
-    return f'{first}-{second}-{secrets.randbelow(900000)+100000}!'
+    selected=secrets.SystemRandom().sample(words,3)
+    return '-'.join(selected)+str(secrets.randbelow(9)+1)+'!'
 
 try:
     with psycopg.connect(url,sslmode='require',connect_timeout=20,autocommit=True) as db:
@@ -67,15 +67,22 @@ try:
         if plan_path.exists():
             plan=json.loads(plan_path.read_text(encoding='utf-8'))
             if plan['project']!=ref or {r['username'] for r in plan['accounts']}!=set(known):raise SystemExit('Saved rotation plan differs from this project/inventory.')
+            if args.apply and plan.get('complete') and plan.get('scheme')!='three-words-one-digit':
+                archive=directory/'password-issues'
+                archive.mkdir(exist_ok=True)
+                atomic_json(archive/(plan['batch_id']+'.json'),plan)
+                plan=None
         else:
             if args.verify_only:raise SystemExit('No saved rotation plan exists.')
+            plan=None
+        if plan is None:
             issued=set();accounts=[]
             for user,tenant,username,kind,district,email,metadata in records:
                 secret=password()
                 while secret in issued:secret=password()
                 issued.add(secret)
                 accounts.append({'user_id':str(user),'tenant_id':str(tenant),'username':username,'kind':kind,'password':secret,'metadata':metadata or {},'updated':False})
-            plan={'version':1,'project':ref,'batch_id':str(uuid.uuid4()),'created_at':datetime.now(timezone.utc).isoformat(),'complete':False,'accounts':accounts}
+            plan={'version':2,'scheme':'three-words-one-digit','project':ref,'batch_id':str(uuid.uuid4()),'created_at':datetime.now(timezone.utc).isoformat(),'complete':False,'accounts':accounts}
             atomic_json(directory/'before-readable-passwords.json',{'deputy_commissioner':dc,'offices':offices,'institutions':institutions})
             atomic_json(plan_path,plan)
         current={str(row[0]):row for row in records}
@@ -135,7 +142,7 @@ try:
         os.replace(temp,csv_path)
         with db.transaction(),db.pipeline():
             for account in plan['accounts']:
-                db.execute("insert into nwdcms_private.audit(actor_id,action,target_id,reason,new_value) select %s,'account.owner_password_issue',%s,'Owner requested readable unique account passwords',%s where not exists(select 1 from nwdcms_private.audit where action='account.owner_password_issue' and target_id=%s and new_value->>'batch_id'=%s)",(actor,account['tenant_id'],Jsonb({'batch_id':plan['batch_id'],'scheme':'two-familiar-words-six-digits','auth_user_id':account['user_id']}),account['tenant_id'],plan['batch_id']))
+                db.execute("insert into nwdcms_private.audit(actor_id,action,target_id,reason,new_value) select %s,'account.owner_password_issue',%s,'Owner requested readable unique account passwords',%s where not exists(select 1 from nwdcms_private.audit where action='account.owner_password_issue' and target_id=%s and new_value->>'batch_id'=%s)",(actor,account['tenant_id'],Jsonb({'batch_id':plan['batch_id'],'scheme':plan['scheme'],'auth_user_id':account['user_id']}),account['tenant_id'],plan['batch_id']))
         plan['complete']=True;plan['verified_at']=datetime.now(timezone.utc).isoformat();atomic_json(plan_path,plan)
         print('PASS all 1,283 existing Auth passwords verified and private exports synchronized. Source records, memberships, assignments and attendance were preserved.')
 except psycopg.Error as error:

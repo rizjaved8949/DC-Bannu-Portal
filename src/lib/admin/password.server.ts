@@ -3,7 +3,7 @@ import words from "./password-words.json";
 
 /** Human-readable, unique-per-issue credentials; never derive them from a school code/name. */
 export function newAccountPassword(): string {
-  const first = randomInt(words.length);
-  const offset = randomInt(1, words.length);
-  return `${words[first]}-${words[(first + offset) % words.length]}-${randomInt(100000, 1000000)}!`;
+  const selected = new Set<string>();
+  while (selected.size < 3) selected.add(words[randomInt(words.length)]!);
+  return `${[...selected].join("-")}${randomInt(1, 10)}!`;
 }

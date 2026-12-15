@@ -210,7 +210,7 @@ describe("account administration HTTP boundary", () => {
       expect(response.status).toBe(201);
       const result = await response.json();
       expect(result.account).toEqual(account);
-      expect(result.temporary_password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{6}!$/);
+      expect(result.temporary_password).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-[A-Z][a-z]+[1-9]!$/);
       expect(result.temporary_password.length).toBeGreaterThanOrEqual(16);
       expect(f.createUser).toHaveBeenCalledWith(
         expect.objectContaining({

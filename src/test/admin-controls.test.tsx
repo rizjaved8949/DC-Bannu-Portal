@@ -59,7 +59,7 @@ function show(action: string) {
           path.endsWith("accounts") || path.endsWith("password-reset")
             ? {
                 account: { account_id: user, tenant_id: id, username: "test-school", active: true },
-                temporary_password: "Mango-River-123456!",
+                temporary_password: "Mango-River-Cloud7!",
               }
             : {
                 account: {
@@ -131,7 +131,7 @@ describe("reviewed account controls", () => {
       if (action === "assign") expect(body.office_id).toBe(officeId);
       else expect(body.tenant_id).toBe(id);
       if (action === "reset" || action === "create") {
-        expect(await screen.findByLabelText("New password")).toHaveValue("Mango-River-123456!");
+        expect(await screen.findByLabelText("New password")).toHaveValue("Mango-River-Cloud7!");
         fireEvent.click(screen.getByRole("button", { name: "I have saved the login details" }));
       }
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
