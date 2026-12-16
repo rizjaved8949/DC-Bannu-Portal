@@ -106,7 +106,22 @@ const employeeRow = {
   photo_reference: null,
   version: 1,
   complete: true,
+  attendance_category: "teacher",
+  employment_type: "Regular",
+  bps: 16,
+  personnel_number: null,
+  appointment_date: "2018-09-01",
+  posting_date: "2021-04-01",
+  qualification: "MSc, B.Ed",
+  specialization: "Mathematics",
+  council: null,
+  council_number: null,
+  council_valid_until: null,
+  duty_shift: null,
+  service_complete: true,
+  updated_at: "2026-12-16T06:00:00.000Z",
 };
+const listSummary = { total: 1, complete: 1, partial: 0, name_only: 0, groups: { teacher: 1 } };
 
 const configurationRow = {
   institution_id: institution,
@@ -158,6 +173,17 @@ const savePayload = {
   designation_id: designation,
   mobile: "0300-1234567",
   additional_contact: null,
+  employment_type: "Regular",
+  bps: 16,
+  personnel_number: null,
+  appointment_date: "2018-09-01",
+  posting_date: "2021-04-01",
+  qualification: "MSc, B.Ed",
+  specialization: "Mathematics",
+  council: null,
+  council_number: null,
+  council_valid_until: null,
+  duty_shift: null,
 };
 
 function fixture(data: unknown, context: AccessContext) {
@@ -207,6 +233,40 @@ describe("identity numbers", () => {
 });
 
 describe("employee contract", () => {
+  it("requires the service record and keeps its dates and registration consistent", () => {
+    for (const field of [
+      "employment_type",
+      "appointment_date",
+      "posting_date",
+      "qualification",
+    ] as const)
+      expect(employeeSaveSchema.safeParse({ ...savePayload, [field]: undefined }).success).toBe(
+        false,
+      );
+    // A regular post needs its pay scale; daily wages need none.
+    expect(employeeSaveSchema.safeParse({ ...savePayload, bps: null }).success).toBe(false);
+    expect(
+      employeeSaveSchema.safeParse({ ...savePayload, employment_type: "Daily wages", bps: null })
+        .success,
+    ).toBe(true);
+    expect(employeeSaveSchema.safeParse({ ...savePayload, bps: 23 }).success).toBe(false);
+    expect(
+      employeeSaveSchema.safeParse({ ...savePayload, posting_date: "2017-01-01" }).success,
+    ).toBe(false);
+    // A council needs its number, and a number needs its council.
+    expect(employeeSaveSchema.safeParse({ ...savePayload, council: "PMDC" }).success).toBe(false);
+    expect(
+      employeeSaveSchema.safeParse({ ...savePayload, council: "PMDC", council_number: "12345-P" })
+        .success,
+    ).toBe(true);
+    expect(employeeSaveSchema.safeParse({ ...savePayload, duty_shift: "Afternoon" }).success).toBe(
+      false,
+    );
+    expect(
+      employeeSaveSchema.safeParse({ ...savePayload, personnel_number: "bad number!" }).success,
+    ).toBe(false);
+  });
+
   it("requires an identity number, a complete record and no invented fields", () => {
     expect(employeeSaveSchema.safeParse(savePayload).success).toBe(true);
     // Either a CNIC or a B-Form identifies the employee; neither is not enough.
@@ -340,7 +400,7 @@ describe("organization endpoints", () => {
   });
 
   it("re-checks the institution on every employee row it returns", async () => {
-    const page = { rows: [employeeRow], total: 1, page: 1, page_size: 20 };
+    const page = { rows: [employeeRow], total: 1, page: 1, page_size: 20, summary: listSummary };
     const own = fixture(page, institutionPrincipal);
     expect(
       (await handleWorkspaceRequest(get("employees?institution=" + institution), own.dependencies))

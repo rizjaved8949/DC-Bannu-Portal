@@ -27,7 +27,7 @@
     "provision:institutions": "node --env-file-if-exists=.env scripts/provision-institution-accounts.ts",
     "db:preflight": "python scripts/apply-account-database.py",
     "db:apply": "python scripts/apply-account-database.py --apply",
-    "test:database": "node scripts/test-account-database.mjs",
+    "test:database": "node scripts/test-account-database.mjs && node scripts/test-staff-records.mjs",
     "verify:attendance:database": "python scripts/verify-attendance-database.py",
     "activate:district": "node --env-file-if-exists=.env scripts/activate-district.ts",
     "test:accounts:live": "node --env-file-if-exists=.env scripts/verify-live-logins.ts",

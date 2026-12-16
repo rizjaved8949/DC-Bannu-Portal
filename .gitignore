@@ -56,3 +56,7 @@ build/
 # Credential exports: these PDFs contain every account password.
 # They were staged for commit once; never track them.
 /Logins/
+
+# Private credential exports - never commit
+NWD-Connect-Private-All-Login-Details.pdf
+*Login-Details*.pdf

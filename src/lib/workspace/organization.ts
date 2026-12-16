@@ -1,6 +1,33 @@
 import { z } from "zod";
 import { pageSchema } from "./contracts";
 
+/** Terms of service a staff member can hold. Matches the database check. */
+export const employmentTypes = [
+  "Regular",
+  "Contract",
+  "Adhoc",
+  "Daily wages",
+  "Programme",
+] as const;
+export const dutyShifts = ["Morning", "Evening", "Night", "Rotating"] as const;
+export const councils = ["PMDC", "PNMC", "Pharmacy Council of Pakistan", "Other"] as const;
+/** Staff groups, as the attendance category of each designation's group. */
+export const staffGroups = [
+  "teacher",
+  "school_support",
+  "doctor",
+  "nurse",
+  "paramedic",
+  "administration",
+  "support",
+  "health_staff",
+] as const;
+export type StaffGroup = (typeof staffGroups)[number];
+/** Clinical staff must hold this council registration (nwdcms_private.required_council). */
+export const requiredCouncil = (group: string | null | undefined) =>
+  group === "doctor" ? "PMDC" : group === "nurse" ? "PNMC" : null;
+export const personnelNumberPattern = /^[A-Za-z0-9/-]{2,40}$/;
+
 /** Pakistani identity numbers, as printed: 12345-1234567-1.
  * The database additionally rejects thirteen repeated digits. */
 export const identityPattern = /^[0-9]{5}-[0-9]{7}-[0-9]$/;
@@ -140,10 +167,36 @@ export const employeeSchema = z
     version: z.number().int().nonnegative(),
     /** False for a name carried over from the uploaded register. */
     complete: z.boolean(),
+    attendance_category: z.enum(staffGroups),
+    employment_type: z.enum(employmentTypes).nullable(),
+    bps: z.number().int().min(1).max(22).nullable(),
+    personnel_number: z.string().nullable(),
+    appointment_date: z.iso.date().nullable(),
+    posting_date: z.iso.date().nullable(),
+    qualification: z.string().nullable(),
+    specialization: z.string().nullable(),
+    council: z.enum(councils).nullable(),
+    council_number: z.string().nullable(),
+    council_valid_until: z.iso.date().nullable(),
+    duty_shift: z.enum(dutyShifts).nullable(),
+    /** True once identity and every service detail the staff group needs are recorded. */
+    service_complete: z.boolean(),
+    updated_at: z.string().nullable(),
   })
   .strict();
 export type Employee = z.infer<typeof employeeSchema>;
-export const employeeListSchema = pageSchema(employeeSchema);
+export const employeeListSchema = pageSchema(employeeSchema).extend({
+  summary: z
+    .object({
+      total: z.number().int().nonnegative(),
+      complete: z.number().int().nonnegative(),
+      partial: z.number().int().nonnegative(),
+      name_only: z.number().int().nonnegative(),
+      groups: z.partialRecord(z.enum(staffGroups), z.number().int().nonnegative()),
+    })
+    .strict(),
+});
+export type EmployeeList = z.infer<typeof employeeListSchema>;
 
 export const employeeSaveSchema = z
   .object({
@@ -163,10 +216,33 @@ export const employeeSaveSchema = z
     designation_id: z.uuid(),
     mobile: z.string().trim().min(7).max(24).nullable(),
     additional_contact: z.string().trim().max(500).nullable(),
+    employment_type: z.enum(employmentTypes),
+    bps: z.number().int().min(1).max(22).nullable(),
+    personnel_number: z.string().trim().regex(personnelNumberPattern).nullable(),
+    appointment_date: z.iso.date(),
+    posting_date: z.iso.date(),
+    qualification: z.string().trim().min(2).max(200),
+    specialization: z.string().trim().min(2).max(200).nullable(),
+    council: z.enum(councils).nullable(),
+    council_number: z.string().trim().min(2).max(60).nullable(),
+    council_valid_until: z.iso.date().nullable(),
+    duty_shift: z.enum(dutyShifts).nullable(),
   })
   .strict()
   // An employee is identified by a CNIC or, where applicable, a B-Form.
   .refine((v) => Boolean(v.cnic) || Boolean(v.b_form), {
     message: "Enter a CNIC or a B-Form number.",
     path: ["cnic"],
+  })
+  .refine((v) => v.employment_type !== "Regular" || v.bps !== null, {
+    message: "Choose the pay scale (BPS) for a regular post.",
+    path: ["bps"],
+  })
+  .refine((v) => v.posting_date >= v.appointment_date, {
+    message: "The posting date cannot be before the first appointment.",
+    path: ["posting_date"],
+  })
+  .refine((v) => (v.council === null) === (v.council_number === null), {
+    message: "Enter both the council and the registration number, or neither.",
+    path: ["council_number"],
   });

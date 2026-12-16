@@ -18,7 +18,17 @@ import {
   employeeSchema,
   employeeListSchema,
   employeeSaveSchema,
+  staffGroups,
 } from "./organization";
+import {
+  schoolClassesSchema,
+  classSaveSchema,
+  schoolClassSchema,
+  studentListSchema,
+  studentSaveSchema,
+  studentSchema,
+  studentStatusSchema,
+} from "./students";
 import {
   genderSchema,
   institutionSchema,
@@ -60,6 +70,8 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
       "/api/workspace/org-configuration",
       "/api/workspace/employees",
       "/api/workspace/employee",
+      "/api/workspace/school-classes",
+      "/api/workspace/students",
     ].includes(path);
     const write = [
       "/api/workspace/submit",
@@ -68,6 +80,9 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
       "/api/workspace/complaint-update",
       "/api/workspace/org-configure",
       "/api/workspace/employee-save",
+      "/api/workspace/class-save",
+      "/api/workspace/student-save",
+      "/api/workspace/student-status",
     ].includes(path);
     if (!read && !write) return privateResponse(json({ error: "not_found" }, 404));
     if (request.method !== (read ? "GET" : "POST"))
@@ -188,12 +203,44 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         p_institution_id: z.uuid().nullable().parse(url.searchParams.get("institution")),
         p_search: search,
         p_page: page,
+        p_category: z.enum(["", ...staffGroups]).parse(url.searchParams.get("group") ?? ""),
       };
       result = employeeListSchema;
     } else if (path.endsWith("/employee")) {
       name = "nwdcms_employee_detail";
       args = { p_person_id: z.uuid().parse(url.searchParams.get("id")) };
       result = employeeSchema;
+    } else if (path.endsWith("/school-classes")) {
+      name = "nwdcms_school_classes";
+      args = { p_institution_id: z.uuid().parse(url.searchParams.get("institution")) };
+      result = schoolClassesSchema;
+    } else if (path.endsWith("/students")) {
+      name = "nwdcms_student_list";
+      args = {
+        p_institution_id: z.uuid().parse(url.searchParams.get("institution")),
+        p_class_id: z
+          .uuid()
+          .nullable()
+          .parse(url.searchParams.get("class") || null),
+        p_search: search,
+        p_status: z
+          .enum(["current", "left", "incomplete"])
+          .parse(url.searchParams.get("status") ?? "current"),
+        p_page: page,
+      };
+      result = studentListSchema;
+    } else if (path.endsWith("/class-save")) {
+      name = "nwdcms_class_save";
+      args = { p_input: classSaveSchema.parse(await readJsonBody(request, 16384)) };
+      result = schoolClassSchema;
+    } else if (path.endsWith("/student-save")) {
+      name = "nwdcms_student_save";
+      args = { p_input: studentSaveSchema.parse(await readJsonBody(request, 32768)) };
+      result = studentSchema;
+    } else if (path.endsWith("/student-status")) {
+      name = "nwdcms_student_status";
+      args = { p_input: studentStatusSchema.parse(await readJsonBody(request, 16384)) };
+      result = studentSchema;
     } else if (path.endsWith("/employee-save")) {
       name = "nwdcms_employee_save";
       args = { p_input: employeeSaveSchema.parse(await readJsonBody(request, 32768)) };
@@ -209,6 +256,9 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
     if (response.error) {
       const code = response.error.code;
       const employee = name === "nwdcms_employee_save";
+      const school = ["nwdcms_class_save", "nwdcms_student_save", "nwdcms_student_status"].includes(
+        name,
+      );
       const organizationWrite = name === "nwdcms_org_configure";
       const status =
         code === "42501"
@@ -228,17 +278,25 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
               status === 403
                 ? "This record is outside your assigned workspace."
                 : status === 400
-                  ? employee
-                    ? "Please check the employee details. Every required field must be complete and the CNIC or B-Form must be valid."
-                    : organizationWrite
-                      ? "Please check the name you entered."
-                      : "Please check the report details and totals."
+                  ? school
+                    ? name === "nwdcms_class_save"
+                      ? "Please check the class details. A class with students cannot be closed."
+                      : "Please check the student details. Dates must be real, the class must be open, and a student who left must be re-admitted before editing."
+                    : employee
+                      ? "Please check the staff details. Every required field must be complete, the CNIC or B-Form must be valid, and dates of appointment and posting must be in order."
+                      : organizationWrite
+                        ? "Please check the name you entered."
+                        : "Please check the report details and totals."
                   : status === 409
                     ? code === "P1003"
                       ? "This record changed while you were editing it. Refresh and try again."
-                      : employee
-                        ? "That CNIC or B-Form is already registered to another employee."
-                        : "This request has already been used. Refresh and try again."
+                      : school
+                        ? name === "nwdcms_class_save"
+                          ? "This school already has a class with that grade and section."
+                          : "That admission number or B-Form is already registered to another student."
+                        : employee
+                          ? "That CNIC, B-Form or personnel number is already registered to another employee."
+                          : "This request has already been used. Refresh and try again."
                     : "The workspace could not load. Please retry.",
           },
           status,
@@ -273,7 +331,12 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
         const report = name.includes("report");
         const complaint = name.includes("complaint");
         // Employee and organization rows are always scoped by institution_id.
-        const organization = name.startsWith("nwdcms_org_") || name.startsWith("nwdcms_employee_");
+        const organization =
+          name.startsWith("nwdcms_org_") ||
+          name.startsWith("nwdcms_employee_") ||
+          name.startsWith("nwdcms_school_") ||
+          name.startsWith("nwdcms_class_") ||
+          name.startsWith("nwdcms_student_");
         const id = String(
           staff
             ? (row["institution_id"] ?? district)
@@ -289,7 +352,10 @@ export async function handleWorkspaceRequest(request: Request, dependencies: Dep
               : "messages.manage"
             : name === "nwdcms_org_configure"
               ? "designations.manage"
-              : name === "nwdcms_employee_save"
+              : name === "nwdcms_employee_save" ||
+                  name === "nwdcms_class_save" ||
+                  name === "nwdcms_student_save" ||
+                  name === "nwdcms_student_status"
                 ? "personnel.manage"
                 : organization
                   ? "personnel.read"

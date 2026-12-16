@@ -20,6 +20,7 @@ export const viewSchema = z.enum([
   "review",
   "complaints",
   "employees",
+  "classes",
   "designations",
   "field-app",
 ]);
